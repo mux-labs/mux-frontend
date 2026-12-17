@@ -59,3 +59,6 @@ End-to-end tests live in [`tests/e2e/`](tests/e2e/).
 
 <!-- handsoff-issue-1158 -->
 - #1158: Add a regression test for headers in next.config.ts
+
+<!-- handsoff-issue-1294 -->
+- #1294: Hold isCsrfSafe in src/lib/http/credentials.ts to its documented behavior

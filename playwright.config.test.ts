@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import config from "./playwright.config";
+import { assertRealBackendConfigured } from "./playwright.real-backend.config";
 
 /**
  * Regression tests for the `defineConfig` export in `playwright.config.ts`.
@@ -34,5 +35,27 @@ describe("playwright.config defineConfig", () => {
 		const names = (config.projects ?? []).map((project) => project.name);
 		expect(names).toContain("smoke");
 		expect(names).toContain("full");
+	});
+});
+
+describe("playwright.real-backend.config assertRealBackendConfigured", () => {
+	it("keeps the zero-argument signature", () => {
+		expect(assertRealBackendConfigured.length).toBe(0);
+	});
+
+	it("throws the guard error when the real backend is not configured", () => {
+		const previous = process.env.NEXT_PUBLIC_API_URL;
+		delete process.env.NEXT_PUBLIC_API_URL;
+		try {
+			expect(() => assertRealBackendConfigured()).toThrow(
+				/real backend/i,
+			);
+		} finally {
+			if (previous === undefined) {
+				delete process.env.NEXT_PUBLIC_API_URL;
+			} else {
+				process.env.NEXT_PUBLIC_API_URL = previous;
+			}
+		}
 	});
 });

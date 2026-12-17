@@ -124,10 +124,31 @@ describe('next.config.csp', () => {
   });
 
   describe('validateHeaders', () => {
-    it('reports missing required headers', () => {
+    it('accepts a Record<string, string[]> call shape', () => {
+      const headers: Record<string, string[]> = {
+        'x-content-type-options': ['nosniff'],
+        'x-frame-options': ['DENY'],
+        'strict-transport-security': ['max-age=63072000'],
+      };
+      expect(validateHeaders(headers)).toEqual({ valid: true, missing: [] });
+    });
+
+    it('reports missing required headers for empty input', () => {
       expect(validateHeaders({})).toEqual({
         valid: false,
         missing: ['x-content-type-options', 'x-frame-options', 'strict-transport-security'],
+      });
+    });
+
+    it('reports missing required headers for unauthorized input', () => {
+      expect(
+        validateHeaders({
+          'x-content-type-options': ['nosniff'],
+          'x-frame-options': ['SAMEORIGIN'],
+        }),
+      ).toEqual({
+        valid: false,
+        missing: ['strict-transport-security'],
       });
     });
 

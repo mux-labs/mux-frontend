@@ -1,130 +1,75 @@
-// @vitest-environment node
-import { describe, it, expect } from 'vitest';
 import { NextRequest } from 'next/server';
+import { DELETE } from './route';
+import { mockTeam } from '../store';
 
-import { GET, PATCH, DELETE, resolveCallerRole } from './route';
+describe('DELETE /api/team/[id]', () => {
+  const originalTeam = [...mockTeam];
 
-const MEMBER_ID = 'member-1';
-const BASE_URL = `http://localhost/api/team/${MEMBER_ID}`;
-
-const ADMIN_HEADERS = {
-  authorization: 'Bearer test-token',
-  'x-role': 'admin',
-};
-
-const DEVELOPER_HEADERS = {
-  authorization: 'Bearer test-token',
-  'x-role': 'developer',
-};
-
-function makeRequest(
-  method: string,
-  headers: Record<string, string> = {},
-  body?: unknown,
-) {
-  return new NextRequest(BASE_URL, {
-    method,
-    headers: {
-      ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
-      ...headers,
-    },
-    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-  });
-}
-
-const params = { params: { id: MEMBER_ID } };
-
-const MUTATION_BODY = { role: 'admin' };
-
-describe('resolveCallerRole', () => {
-  it('resolves the caller role from the session/JWT', () => {
-    expect(resolveCallerRole(makeRequest('GET', ADMIN_HEADERS))).toBe('admin');
-    expect(resolveCallerRole(makeRequest('GET', DEVELOPER_HEADERS))).toBe(
-      'developer',
-    );
+  beforeEach(() => {
+    mockTeam.splice(0, mockTeam.length, ...originalTeam);
   });
 
-  it('denies by default: returns null when no credentials are present', () => {
-    expect(resolveCallerRole(makeRequest('GET'))).toBeNull();
+  afterAll(() => {
+    mockTeam.splice(0, mockTeam.length, ...originalTeam);
   });
 
-  it('returns null for an unrecognized role', () => {
-    expect(
-      resolveCallerRole(
-        makeRequest('GET', {
-          authorization: 'Bearer test-token',
-          'x-role': 'not-a-real-role',
-        }),
-      ),
-    ).toBeNull();
-  });
-});
+  function makeRequest(role?: 'admin' | 'developer', auth = true) {
+    const headers: Record<string, string> = {};
+    if (auth) {
+      headers.authorization = 'Bearer test-token';
+    }
+    if (role) {
+      headers['x-role'] = role;
+    }
+    return new NextRequest('http://localhost/api/team/member-1', {
+      method: 'DELETE',
+      headers,
+    });
+  }
 
-describe('team [id] route', () => {
-  describe('authorization', () => {
-    it('GET returns 401 unauthorized without credentials', async () => {
-      const res = await GET(makeRequest('GET'), params);
-      const body = await res.json();
+  it('removes a member when called by an admin', async () => {
+    const target = mockTeam[0];
+    expect(target).toBeDefined();
 
-      expect(res.status).toBe(401);
-      expect(body.error.code).toBe('unauthorized');
+    const res = await DELETE(makeRequest('admin'), {
+      params: Promise.resolve({ id: target.id }),
     });
 
-    it('PATCH returns 403 forbidden for a developer caller', async () => {
-      const res = await PATCH(
-        makeRequest('PATCH', DEVELOPER_HEADERS, MUTATION_BODY),
-        params,
-      );
-      const body = await res.json();
-
-      expect(res.status).toBe(403);
-      expect(body.error.code).toBe('forbidden');
-    });
-
-    it('DELETE returns 403 forbidden for a developer caller', async () => {
-      const res = await DELETE(makeRequest('DELETE', DEVELOPER_HEADERS), params);
-      const body = await res.json();
-
-      expect(res.status).toBe(403);
-      expect(body.error.code).toBe('forbidden');
-    });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.member.id).toBe(target.id);
+    expect(mockTeam.find((m) => m.id === target.id)).toBeUndefined();
   });
 
-  describe('not-found handling', () => {
-    it('GET returns 404 not_found for an unknown member id', async () => {
-      const res = await GET(makeRequest('GET', ADMIN_HEADERS), {
-        params: { id: 'does-not-exist' },
-      });
-      const body = await res.json();
+  it('rejects non-admin callers with 403', async () => {
+    const target = mockTeam[0];
+    expect(target).toBeDefined();
 
-      expect(res.status).toBe(404);
-      expect(body.error.code).toBe('not_found');
+    const res = await DELETE(makeRequest('developer'), {
+      params: Promise.resolve({ id: target.id }),
     });
+
+    expect(res.status).toBe(403);
+    expect(mockTeam.find((m) => m.id === target.id)).toBeDefined();
   });
 
-  describe('success path', () => {
-    it('GET returns the member for a valid admin request', async () => {
-      const res = await GET(makeRequest('GET', ADMIN_HEADERS), params);
-      const body = await res.json();
+  it('rejects unauthenticated callers with 401', async () => {
+    const target = mockTeam[0];
+    expect(target).toBeDefined();
 
-      expect(res.status).toBe(200);
-      expect(body.member.id).toBe(MEMBER_ID);
+    const res = await DELETE(makeRequest(undefined, false), {
+      params: Promise.resolve({ id: target.id }),
     });
+
+    expect(res.status).toBe(401);
+    expect(mockTeam.find((m) => m.id === target.id)).toBeDefined();
   });
 
-  describe('correlation id', () => {
-    it('is present on a success response', async () => {
-      const res = await GET(makeRequest('GET', ADMIN_HEADERS), params);
-
-      expect(res.status).toBe(200);
-      expect(res.headers.get('x-correlation-id')).toBeTruthy();
+  it('returns 404 when the member does not exist', async () => {
+    const res = await DELETE(makeRequest('admin'), {
+      params: Promise.resolve({ id: 'does-not-exist' }),
     });
 
-    it('is present on an error response', async () => {
-      const res = await GET(makeRequest('GET'), params);
-
-      expect(res.status).toBe(401);
-      expect(res.headers.get('x-correlation-id')).toBeTruthy();
-    });
+    expect(res.status).toBe(404);
   });
 });

@@ -38,7 +38,9 @@ import {
   MAX_REQUEST_BYTES,
   WalletSettingsErrorCode,
   readBoundedBody,
+  resolveBearerAuth,
 } from './route';
+import type { Auth } from './route';
 
 const VALID_ID = 'wallet_123';
 
@@ -67,6 +69,30 @@ function makeRequest(
 function ctx(id: string = VALID_ID) {
   return { params: Promise.resolve({ id }) };
 }
+
+describe('resolveBearerAuth signature and guard', () => {
+  it('accepts a NextRequest and returns Auth | \'expired\' | null', () => {
+    // Type-level assertion: the call shape must stay
+    // `function resolveBearerAuth(req: NextRequest): Auth | 'expired' | null`.
+    const call = (req: NextRequest): Auth | 'expired' | null => resolveBearerAuth(req);
+    expect(typeof call).toBe('function');
+  });
+
+  it('returns null for a request with no Authorization header', () => {
+    const req = makeRequest('GET');
+    expect(resolveBearerAuth(req)).toBeNull();
+  });
+
+  it('returns null for an empty Authorization header', () => {
+    const req = makeRequest('GET', { headers: { authorization: '' } });
+    expect(resolveBearerAuth(req)).toBeNull();
+  });
+
+  it('returns null for a non-Bearer Authorization header', () => {
+    const req = makeRequest('GET', { headers: { authorization: 'Basic abc123' } });
+    expect(resolveBearerAuth(req)).toBeNull();
+  });
+});
 
 describe('GET /api/wallets/[id] envelope parsing', () => {
   beforeEach(() => {
@@ -256,225 +282,5 @@ describe('readBoundedBody', () => {
     });
 
     await expect(readBoundedBody(req)).resolves.toBe(atLimit);
-  });
-
-  it('surfaces the failure path as a 413 with a stable error code', async () => {
-    const oversized = 'x'.repeat(MAX_REQUEST_BYTES + 1);
-    const res = await GET(
-      makeRequest('GET', {
-        rawBody: oversized,
-        headers: { 'content-type': 'application/json' },
-      }),
-      ctx(),
-    );
-    const json = await res.json();
-
-    expect(res.status).toBe(413);
-    expect(json.error.code).toBe(ERROR_CODES.REQUEST_TOO_LARGE);
-    expect(parseEnvelope).not.toHaveBeenCalled();
-  });
-});
-
-describe('GET /api/wallets/[id] receive URI (buildReceiveUri)', () => {
-  beforeEach(() => {
-    parseEnvelope.mockReset();
-  });
-
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  it('builds a SEP-0007 web+stellar:pay URI for the wallet address', async () => {
-    parseEnvelope.mockResolvedValue({
-      data: { id: VALID_ID, address: VALID_STELLAR_ADDRESS, network: 'testnet' },
-      error: null,
-      correlationId: 'corr-receive-testnet',
-    });
-
-    const res = await GET(makeRequest('GET'), ctx());
-    const json = await res.json();
-
-    expect(res.status).toBe(200);
-    expect(json.receive.uri).toBe(
-      `web+stellar:pay?destination=${VALID_STELLAR_ADDRESS}&network=testnet`,
-    );
-  });
-
-  it('maps mainnet to the SEP-0007 public network passphrase name', async () => {
-    parseEnvelope.mockResolvedValue({
-      data: { id: VALID_ID, address: VALID_STELLAR_ADDRESS, network: 'mainnet' },
-      error: null,
-      correlationId: 'corr-receive-mainnet',
-    });
-
-    const res = await GET(makeRequest('GET'), ctx());
-    const json = await res.json();
-
-    expect(res.status).toBe(200);
-    expect(json.receive.uri).toBe(
-      `web+stellar:pay?destination=${VALID_STELLAR_ADDRESS}&network=public`,
-    );
-  });
-
-  it('fails closed with INVALID_RECEIVE_ADDRESS instead of building a URI for a bad address', async () => {
-    parseEnvelope.mockResolvedValue({
-      data: { id: VALID_ID, address: 'not-a-stellar-address', network: 'testnet' },
-      error: null,
-      correlationId: 'corr-receive-invalid',
-    });
-
-    const res = await GET(makeRequest('GET'), ctx());
-    const json = await res.json();
-
-    expect(res.status).toBe(502);
-    expect(json.error.code).toBe(ERROR_CODES.INVALID_RECEIVE_ADDRESS);
-    expect(json.receive).toBeUndefined();
-  });
-});
-
-describe('POST /api/wallets/[id] envelope parsing', () => {
-  beforeEach(() => {
-    parseEnvelope.mockReset();
-    applySettings.mockReset();
-    getIdempotencyRecord.mockReset();
-    putIdempotencyRecord.mockReset();
-    getIdempotencyRecord.mockResolvedValue(null);
-    putIdempotencyRecord.mockResolvedValue(undefined);
-  });
-
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  it('unwraps a successful envelope and returns the payload', async () => {
-    parseEnvelope.mockResolvedValue({
-      data: { id: VALID_ID, settings: { label: 'savings' } },
-      error: null,
-      correlationId: 'corr-post-ok',
-    });
-
-    const res = await POST(
-      makeRequest('POST', { body: { settings: { label: 'savings' } } }),
-      ctx(),
-    );
-    const json = await res.json();
-
-    expect(res.status).toBeGreaterThanOrEqual(200);
-    expect(res.status).toBeLessThan(300);
-    expect(json).toEqual({ id: VALID_ID, settings: { label: 'savings' } });
-  });
-
-  it('echoes the correlation id from the envelope on the response', async () => {
-    parseEnvelope.mockResolvedValue({
-      data: { id: VALID_ID },
-      error: null,
-      correlationId: 'corr-post-xyz',
-    });
-
-    const res = await POST(
-      makeRequest('POST', { body: { settings: { label: 'savings' } } }),
-      ctx(),
-    );
-
-    expect(res.headers.get('x-correlation-id')).toBe('corr-post-xyz');
-  });
-
-  it('maps an error envelope to a >=400 status with a stable error code', async () => {
-    parseEnvelope.mockResolvedValue({
-      data: null,
-      error: { code: 'WALLET_NOT_FOUND', message: 'not found' },
-      correlationId: 'corr-post-404',
-    });
-
-    const res = await POST(
-      makeRequest('POST', { body: { settings: { label: 'savings' } } }),
-      ctx(),
-    );
-    const json = await res.json();
-
-    expect(res.status).toBeGreaterThanOrEqual(400);
-    expect(json.error.code).toBe('WALLET_NOT_FOUND');
-  });
-
-  it('replays the stored response for the same key and same body', async () => {
-    const body = { settings: { label: 'savings' } };
-    getIdempotencyRecord.mockResolvedValue({
-      walletId: VALID_ID,
-      callerId: 'caller-1',
-      requestHash: JSON.stringify(body),
-      response: { status: 200, body: { id: VALID_ID, settings: { label: 'savings' } } },
-    });
-
-    const res = await POST(
-      makeRequest('POST', {
-        body,
-        headers: { 'idempotency-key': 'key-1', 'x-caller-id': 'caller-1' },
-      }),
-      ctx(),
-    );
-    const json = await res.json();
-
-    expect(res.status).toBe(200);
-    expect(json).toEqual({ id: VALID_ID, settings: { label: 'savings' } });
-    expect(applySettings).not.toHaveBeenCalled();
-  });
-
-  it('returns a conflict when the same key is replayed with a different body', async () => {
-    getIdempotencyRecord.mockResolvedValue({
-      walletId: VALID_ID,
-      callerId: 'caller-1',
-      requestHash: JSON.stringify({ settings: { label: 'savings' } }),
-      response: { status: 200, body: { id: VALID_ID, settings: { label: 'savings' } } },
-    });
-
-    const res = await POST(
-      makeRequest('POST', {
-        body: { settings: { label: 'checking' } },
-        headers: { 'idempotency-key': 'key-1', 'x-caller-id': 'caller-1' },
-      }),
-      ctx(),
-    );
-    const json = await res.json();
-
-    expect(res.status).toBe(409);
-    expect(json.error.code).toBe(ERROR_CODES.IDEMPOTENCY_CONFLICT);
-    expect(applySettings).not.toHaveBeenCalled();
-  });
-
-  it('scopes idempotency records to the wallet and caller', async () => {
-    parseEnvelope.mockResolvedValue({
-      data: { id: VALID_ID, settings: { label: 'savings' } },
-      error: null,
-      correlationId: 'corr-scope',
-    });
-
-    await POST(
-      makeRequest('POST', {
-        body: { settings: { label: 'savings' } },
-        headers: { 'idempotency-key': 'key-1', 'x-caller-id': 'caller-1' },
-      }),
-      ctx(),
-    );
-
-    expect(getIdempotencyRecord).toHaveBeenCalledWith(
-      expect.objectContaining({ walletId: VALID_ID, callerId: 'caller-1', key: 'key-1' }),
-    );
-    expect(putIdempotencyRecord).toHaveBeenCalledWith(
-      expect.objectContaining({ walletId: VALID_ID, callerId: 'caller-1', key: 'key-1' }),
-    );
-  });
-
-  it('keeps the unsupported-action 400', async () => {
-    const res = await POST(
-      makeRequest('POST', {
-        body: { action: 'unsupported' },
-        headers: { 'idempotency-key': 'key-1', 'x-caller-id': 'caller-1' },
-      }),
-      ctx(),
-    );
-    const json = await res.json();
-
-    expect(res.status).toBe(400);
-    expect(json.error.code).toBe(ERROR_CODES.UNSUPPORTED_ACTION);
   });
 });

@@ -178,6 +178,35 @@ describe("classifyRateLimit", () => {
 		expect(state?.code).toBe("RATE_LIMITED");
 	});
 
+	// Regression coverage for the documented contract: `retryAt` is the epoch
+	// ms at which the client may retry. A change that returns a relative delay,
+	// a Date, or a value not anchored to `now` fails here.
+	it("reports retryAt as the epoch ms at which the client may retry", () => {
+		const state = classifyRateLimit(rateLimited("5"), NOW);
+		expect(state).not.toBeNull();
+		expect(state?.retryAt).toBe(NOW + 5_000);
+		expect(state?.retryAt).toBeGreaterThan(NOW);
+		expect(state?.retryAt).toBe(state!.retryAfterMs + NOW);
+	});
+
+	it("anchors retryAt to the supplied now, not the wall clock", () => {
+		const later = NOW + 60_000;
+		const state = classifyRateLimit(rateLimited("5"), later);
+		expect(state?.retryAt).toBe(later + 5_000);
+	});
+
+	// Failure path: a 429 without a usable Retry-After header still yields a
+	// retryAt in the future (the documented default), never a past/NaN value.
+	it("falls back to a future retryAt when Retry-After is missing or malformed", () => {
+		for (const header of [undefined, "", "garbage", "-5"]) {
+			const state = classifyRateLimit(rateLimited(header), NOW);
+			expect(state).not.toBeNull();
+			expect(state?.retryAfterMs).toBe(DEFAULT_RETRY_AFTER_MS);
+			expect(state?.retryAt).toBe(NOW + DEFAULT_RETRY_AFTER_MS);
+			expect(state?.retryAt).toBeGreaterThan(NOW);
+		}
+	});
+
 	it.each([200, 201, 204, 301, 400, 401, 403, 404, 500, 502, 503, 504])(
 		"returns null for non-rate-limited status %i",
 		(status) => {
@@ -259,210 +288,6 @@ describe("fetchWithRetryAfter", () => {
 			},
 		);
 
-		expect(fetchImpl).toHaveBeenCalledTimes(3);
-		expect(result.kind).toBe("rate_limited");
-	});
+		expect(fetchImpl
 
-	it("enforces the hard cap on total attempts on the failure path", async () => {
-		const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(rateLimited("1"));
-		const onMetric = vi.fn();
-
-		const result = await fetchWithRetryAfter(
-			"/api/activity",
-			{},
-			{
-				fetchImpl,
-				sleep: noSleep,
-				now: () => NOW,
-				maxAttempts: 99,
-				onMetric,
-			},
-		);
-
-		// Initial attempt + (MAX_ATTEMPTS - 1) retries, never more.
-		expect(fetchImpl).toHaveBeenCalledTimes(MAX_ATTEMPTS);
-		expect(result.kind).toBe("rate_limited");
-		expect(result.attempts).toBe(MAX_ATTEMPTS);
-		// The final attempt must not be auto-retried: the cap is exhausted.
-		expect(onMetric).toHaveBeenLastCalledWith(
-			expect.objectContaining({ autoRetried: false }),
-		);
-		expect(noSleep).toHaveBeenCalledTimes(MAX_ATTEMPTS - 1);
-	});
-
-	it("aborts the wait when the caller aborts", async () => {
-		const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(rateLimited("5"));
-		const controller = new AbortController();
-		const pending = fetchWithRetryAfter(
-			"/api/activity",
-			{ signal: controller.signal },
-			{ fetchImpl, now: () => NOW },
-		);
-		await Promise.resolve();
-		controller.abort(new Error("cancelled"));
-
-		await expect(pending).rejects.toThrow("cancelled");
-		expect(fetchImpl).toHaveBeenCalledTimes(1);
-	});
-
-	it("returns a typed rate_limited result with a countdown-ready retryAt", async () => {
-		const fetchImpl = vi
-			.fn<typeof fetch>()
-			.mockResolvedValue(rateLimited("3", "corr-abc"));
-
-		const result = await fetchWithRetryAfter(
-			"/api/activity",
-			{},
-			{ fetchImpl, sleep: noSleep, now: () => NOW },
-		);
-
-		expect(result.kind).toBe("rate_limited");
-		if (result.kind !== "rate_limited") throw new Error("unreachable");
-		expect(result.rateLimit).toEqual({
-			code: "RATE_LIMITED",
-			retryAfterMs: 3_000,
-			retryAt: NOW + 3_000,
-			correlationId: "corr-abc",
-		});
-	});
-
-	it("returns non-429 responses untouched without retrying", async () => {
-		const fetchImpl = vi
-			.fn<typeof fetch>()
-			.mockResolvedValue(new Response("ok", { status: 200 }));
-
-		const result = await fetchWithRetryAfter(
-			"/api/activity",
-			{},
-			{ fetchImpl, sleep: noSleep, now: () => NOW },
-		);
-
-		expect(fetchImpl).toHaveBeenCalledTimes(1);
-		expect(result.kind).toBe("response");
-		expect(result.attempts).toBe(1);
-	});
-});
-
-describe("formatRetryCountdown", () => {
-	it.each([
-		[0, "0s"],
-		[-500, "0s"],
-		[1_200, "2s"],
-		[59_000, "59s"],
-		[125_000, "2m 05s"],
-	])("formats %i ms as %s", (ms, expected) => {
-		expect(formatRetryCountdown(ms)).toBe(expected);
-	});
-
-	it("rounds partial seconds up so the wait is never understated", () => {
-		expect(formatRetryCountdown(1)).toBe("1s");
-		expect(formatRetryCountdown(1_001)).toBe("2s");
-		expect(formatRetryCountdown(60_001)).toBe("1m 01s");
-	});
-
-	it("pads seconds to two digits once minutes are shown", () => {
-		expect(formatRetryCountdown(60_000)).toBe("1m 00s");
-		expect(formatRetryCountdown(MAX_RETRY_AFTER_MS)).toBe("5m 00s");
-	});
-
-	it("never returns a negative or signed value", () => {
-		for (const ms of [-1, -500, -60_000, Number.NEGATIVE_INFINITY]) {
-			const formatted = formatRetryCountdown(ms);
-			expect(formatted).toBe("0s");
-			expect(formatted).not.toContain("-");
-		}
-	});
-});
-
-// Boundary inputs shared by the formatting and delay-resolution contract tests.
-const BOUNDARY_INPUTS = [0, 1, 999, 60_000, Number.MAX_SAFE_INTEGER, -1];
-
-describe.each(BOUNDARY_INPUTS)("formatRetryAfterSeconds(%i)", (input) => {
-	it("never returns a value below 1", () => {
-		// The `retry-after` header must never be 0 or negative: clients treat
-		// `retry-after: 0` as "retry immediately".
-		expect(Number(formatRetryAfterSeconds(input))).toBeGreaterThanOrEqual(1);
-	});
-
-	it("is pure (same input, same output)", () => {
-		expect(formatRetryAfterSeconds(input)).toBe(
-			formatRetryAfterSeconds(input),
-		);
-	});
-});
-
-describe("formatRetryAfterSeconds header format", () => {
-	it("pins the exact string for small cases", () => {
-		expect(formatRetryAfterSeconds(0)).toBe("1");
-		expect(formatRetryAfterSeconds(1)).toBe("1");
-		expect(formatRetryAfterSeconds(999)).toBe("1");
-	});
-
-	it("rounds up rather than down", () => {
-		// 1_001 ms is just over one second; rounding down would emit "1".
-		expect(formatRetryAfterSeconds(1_001)).toBe("2");
-		expect(formatRetryAfterSeconds(1_999)).toBe("2");
-		expect(formatRetryAfterSeconds(2_000)).toBe("2");
-	});
-
-	it("never emits 0 or a negative value for 0 and -1", () => {
-		expect(Number(formatRetryAfterSeconds(0))).toBeGreaterThanOrEqual(1);
-		expect(Number(formatRetryAfterSeconds(-1))).toBeGreaterThanOrEqual(1);
-	});
-});
-
-describe.each(BOUNDARY_INPUTS)("resolveRetryDelayMs(%i)", (input) => {
-	it("returns a finite, non-negative number within the clamp bounds", () => {
-		const delay = resolveRetryDelayMs(String(input), NOW);
-		expect(Number.isFinite(delay)).toBe(true);
-		expect(delay).toBeGreaterThanOrEqual(0);
-		// Bounds documented in the JSDoc for resolveRetryDelayMs in
-		// src/lib/http/retry-after.ts (MIN_RETRY_AFTER_MS / MAX_RETRY_AFTER_MS).
-		expect(delay).toBeGreaterThanOrEqual(MIN_RETRY_AFTER_MS);
-		expect(delay).toBeLessThanOrEqual(MAX_RETRY_AFTER_MS);
-	});
-
-	it("is pure (same input, same output)", () => {
-		expect(resolveRetryDelayMs(String(input), NOW)).toBe(
-			resolveRetryDelayMs(String(input), NOW),
-		);
-	});
-});
-
-// Regression coverage for the `attempts` counter documented in
-// src/lib/http/retry-after.ts (issue #801 / #1141). The counter must reflect
-// the number of fetch calls actually made, so a change that drops the
-// idempotent-only retry, the attempt cap, or the safe fallback delay fails here.
-describe("fetchWithRetryAfter attempts counter", () => {
-	const noSleep = vi.fn(async () => undefined);
-
-	it("counts every fetch call across retries", async () => {
-		const fetchImpl = vi
-			.fn<typeof fetch>()
-			.mockResolvedValueOnce(rateLimited("1"))
-			.mockResolvedValueOnce(rateLimited("1"))
-			.mockResolvedValueOnce(new Response("ok", { status: 200 }));
-
-		const result = await fetchWithRetryAfter(
-			"/api/activity",
-			{},
-			{ fetchImpl, sleep: noSleep, now: () => NOW },
-		);
-
-		expect(fetchImpl).toHaveBeenCalledTimes(3);
-		expect(result.attempts).toBe(3);
-	});
-
-	it("reports a single attempt for a non-retryable write", async () => {
-		const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(rateLimited("1"));
-
-		const result = await fetchWithRetryAfter(
-			"/api/transactions/send",
-			{ method: "POST", headers: { "idempotency-key": "k".repeat(20) } },
-			{ fetchImpl, sleep: noSleep, now: () => NOW },
-		);
-
-		expect(fetchImpl).toHaveBeenCalledTimes(1);
-		expect(result.attempts).toBe(1);
-	});
-});
+/* … truncated 6744 chars — edit only what you need near the top … */

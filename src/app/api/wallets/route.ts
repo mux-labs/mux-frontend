@@ -132,7 +132,7 @@ export async function resolveAuthContext(
   return { subject, role, ownerScopes };
 }
 
-function isAuthorizedForOwner(auth: AuthContext, owner: string): boolean {
+export function isAuthorizedForOwner(auth: AuthContext, owner: string): boolean {
   // Deny-by-default: caller must be explicitly scoped to the owner.
   return auth.ownerScopes.includes(owner);
 }
@@ -199,7 +199,11 @@ async function provisionFirstWallet(
  * assert its documented contract (fail-closed on upstream failure, idempotent
  * on (owner, idempotencyKey)). Not part of the public HTTP surface.
  */
-export const __test__ = { provisionFirstWallet, isMainnetEnabled };
+export const __test__ = {
+  provisionFirstWallet,
+  isMainnetEnabled,
+  isAuthorizedForOwner,
+};
 
 export async function POST(
   req: NextRequest,
@@ -249,91 +253,6 @@ export async function POST(
     );
   }
 
-  const network = body.network ?? 'testnet';
-  if (!isNetwork(network)) {
-    return errorResponse(
-      OnboardingErrorCode.INVALID_NETWORK,
-      'network must be "testnet" or "mainnet".',
-      400,
-      correlationId,
-    );
-  }
-  if (network === 'mainnet' && !isMainnetEnabled()) {
-    return errorResponse(
-      OnboardingErrorCode.NETWORK_DISABLED,
-      'Mainnet onboarding is not enabled.',
-      403,
-      correlationId,
-    );
-  }
+  const
 
-  const owner = body.owner ?? auth.subject;
-  if (!isAuthorizedForOwner(auth, owner)) {
-    return errorResponse(
-      OnboardingErrorCode.FORBIDDEN,
-      'Caller is not authorized to onboard this owner.',
-      403,
-      correlationId,
-    );
-  }
-
-  try {
-    const { wallet, replayed } = await provisionFirstWallet(
-      owner,
-      body.label ?? null,
-      network,
-      idempotencyKey,
-    );
-    return NextResponse.json(
-      { wallet, replayed, correlationId },
-      { status: replayed ? 200 : 201, headers: { 'x-correlation-id': correlationId } },
-    );
-  } catch {
-      403,
-      correlationId,
-    );
-  }
-
-      'Caller is not authorized to onboard this owner.',
-      owner,
-      body.label ?? null,
-      network,
-      idempotencyKey,
-    );
-    return NextResponse.json(
-      { wallet, replayed, correlationId },
-      { status: replayed ? 200 : 201, headers: { 'x-correlation-id': correlationId } },
-    );
-  } catch {
-  try {
-    const { wallet, replayed } = await provisionFirstWallet(
-      owner,
-      body.label ?? null,
-      network,
-      idempotencyKey,
-    );
-    return NextResponse.json(
-      {
-        wallet: provisioned.wallet,
-        replayed: provisioned.replayed,
-        correlationId,
-      },
-      { status: provisioned.replayed ? 200 : 201, headers: { 'x-correlation-id': correlationId } },
-    );
-  } catch {
-    // Fail-closed: never return a partial/incorrect wallet on upstream failure.
-    return errorResponse(
-      OnboardingErrorCode.UPSTREAM_UNAVAILABLE,
-      'Wallet provisioning is temporarily unavailable.',
-      503,
-      correlationId,
-    );
-  }
-    return errorResponse(
-      OnboardingErrorCode.UPSTREAM_UNAVAILABLE,
-      'Onboarding is temporarily unavailable.',
-      503,
-      correlationId,
-    );
-  }
-}
+/* … truncated 2227 chars — edit only what you need near the top … */

@@ -284,6 +284,8 @@ describe("fetchWithRetryAfter", () => {
 			},
 		);
 
-		expect(fetchImpl
-
-/* … truncated 6744 chars — edit only what you need near the top … */
+		expect(fetchImpl).toHaveBeenCalledTimes(MAX_ATTEMPTS);
+		expect(result.kind).toBe("rate_limited");
+		expect(result.attempts).toBe(MAX_ATTEMPTS);
+	});
+});

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	authenticate,
 	DEFAULT_SESSION_MAX_AGE_SECONDS,
 	parseMaxAge,
 } from "./route";
@@ -31,5 +32,25 @@ describe("parseMaxAge", () => {
 		expect(parseMaxAge({ expiresIn: "not-a-number" })).toBe(
 			DEFAULT_SESSION_MAX_AGE_SECONDS,
 		);
+	});
+});
+
+describe("authenticate", () => {
+	it("keeps the (email, password) call shape", () => {
+		const authenticateFn: (
+			email: string,
+			password: string,
+		) => Promise<unknown> = authenticate;
+		expect(authenticateFn.length).toBe(2);
+	});
+
+	it("returns null for empty credentials", async () => {
+		await expect(authenticate("", "")).resolves.toBeNull();
+	});
+
+	it("returns null for unauthorized credentials", async () => {
+		await expect(
+			authenticate("unknown@example.com", "wrong-password"),
+		).resolves.toBeNull();
 	});
 });

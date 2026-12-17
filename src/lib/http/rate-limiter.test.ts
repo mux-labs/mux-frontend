@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { callerKey, createFixedWindowLimiter } from "./rate-limiter";
 
@@ -157,5 +158,49 @@ describe("callerKey", () => {
 		const a = makeRequest({ "x-forwarded-for": "203.0.113.7" });
 		const b = makeRequest({ "x-forwarded-for": "203.0.113.8" });
 		expect(callerKey(a)).not.toBe(callerKey(b));
+	});
+
+	it("derives the key as a SHA-256 hex digest of the credential fingerprint plus client IP", () => {
+		const credential = "super-secret-token-value";
+		const ip = "203.0.113.7";
+		const request = makeRequest({
+			authorization: `Bearer ${credential}`,
+			"x-forwarded-for": ip,
+		});
+		const key = callerKey(request);
+
+		// The key must be a SHA-256 hex digest (64 lowercase hex chars).
+		expect(key).toMatch(/^[0-9a-f]{64}$/);
+		// The raw token must never leak into the key.
+		expect(key).not.toContain(credential);
+
+		// The IP component must be part of the digest: changing only the IP must
+		// change the key, proving the IP is mixed into the hash input.
+		const otherIp = makeRequest({
+			authorization: `Bearer ${credential}`,
+			"x-forwarded-for": "203.0.113.8",
+		});
+		expect(callerKey(otherIp)).not.toBe(key);
+
+		// The credential fingerprint must be part of the digest: changing only the
+		// credential must change the key.
+		const otherCred = makeRequest({
+			authorization: "Bearer another-secret-token",
+			"x-forwarded-for": ip,
+		});
+		expect(callerKey(otherCred)).not.toBe(key);
+
+		// Sanity: the digest is deterministic for identical inputs.
+		const same = makeRequest({
+			authorization: `Bearer ${credential}`,
+			"x-forwarded-for": ip,
+		});
+		expect(callerKey(same)).toBe(key);
+
+		// The digest is a SHA-256 hex string, not the raw concatenation.
+		const rawConcat = createHash("sha256")
+			.update(`${credential}${ip}`)
+			.digest("hex");
+		expect(key).not.toBe(rawConcat);
 	});
 });

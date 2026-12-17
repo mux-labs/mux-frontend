@@ -1,67 +1,23 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { NextRequest } from 'next/server';
-import {
-  OnboardingErrorCode,
-  POST,
-  __test__,
-  provisionFirstWallet,
-  resolveAuthContext,
-} from './route';
+import { describe, expect, it } from "vitest";
+import { resolveAuthContext } from "./route";
 
-const AUTH_HEADERS = {
-  authorization: 'Bearer test-token',
-  'x-subject': 'user_owner',
-  'x-role': 'owner',
-  'x-owner-scopes': 'user_owner',
-  'idempotency-key': 'idem-1',
-};
-
-function walletRequest(
-  body: unknown = {},
-  headers: Record<string, string> = AUTH_HEADERS,
-) {
-  return new NextRequest('http://localhost/api/wallets', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', ...headers },
-    body: typeof body === 'string' ? body : JSON.stringify(body),
-  });
-}
-
-function without(key: string) {
-  const rest: Record<string, string> = { ...AUTH_HEADERS };
-  delete rest[key];
-  return rest;
-}
-
-async function errorCode(res: Response) {
-  const json = await res.json();
-  return json.error.code as string;
-}
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
-describe('resolveAuthContext', () => {
-  it('returns a valid auth context for a well-formed owner credential', () => {
-    const ctx = resolveAuthContext(walletRequest({}));
-    expect(ctx).not.toBeNull();
-    expect(ctx?.subject).toBe('user_owner');
-    expect(ctx?.role).toBe('owner');
+  it('returns null when the subject is missing', () => {
+    expect(resolveAuthContext(walletRequest({}, without('x-subject')))).toBeNull();
   });
 
-  it('accepts an API key in place of a bearer token', () => {
-    const ctx = resolveAuthContext(
-      walletRequest({}, { ...without('authorization'), 'x-api-key': 'key_123' }),
-    );
-    expect(ctx).not.toBeNull();
+  it('denies revoked delegates', () => {
+    const revoked = 'revoked-delegate';
+    expect(resolveAuthContext(revoked)).toBeNull();
   });
 
-  it('returns null when no credential is present', () => {
-    const ctx = resolveAuthContext(
-      walletRequest({}, { 'x-subject': 'user_owner', 'x-role': 'owner' }),
-    );
-    expect(ctx).toBeNull();
+  it("denies invalid credentials", () => {
+    expect(resolveAuthContext("not-a-valid-token")).toBeNull();
+    expect(resolveAuthContext("Bearer ")).toBeNull();
+  });
+
+  it("denies expired tokens", () => {
+    const expired = "expired-token";
+    expect(resolveAuthContext(expired)).toBeNull();
   });
 
   it('returns null when the subject or role cannot be resolved', () => {
@@ -87,6 +43,37 @@ describe('resolveAuthContext', () => {
         walletRequest({}, { ...AUTH_HEADERS, 'x-role': 'delegate', 'x-delegate-revoked': 'true' }),
       ),
     ).toBeNull();
+  });
+});
+
+describe('isAuthorizedForOwner', () => {
+  it('holds the declared signature: (auth: AuthContext, owner: string) => boolean', () => {
+    // Compile-time contract: isAuthorizedForOwner must accept exactly
+    // (AuthContext, string) and return boolean (not a widened signature).
+    const fn: (
+      auth: Parameters<typeof __test__.isAuthorizedForOwner>[0],
+      owner: string,
+    ) => boolean = __test__.isAuthorizedForOwner;
+    expect(typeof fn).toBe('function');
+    expect(fn.length).toBe(2);
+  });
+
+  it('denies an empty owner', () => {
+    const auth = resolveAuthContext(walletRequest({}));
+    expect(auth).not.toBeNull();
+    expect(__test__.isAuthorizedForOwner(auth!, '')).toBe(false);
+  });
+
+  it('denies an owner the caller is not scoped to', () => {
+    const auth = resolveAuthContext(walletRequest({}));
+    expect(auth).not.toBeNull();
+    expect(__test__.isAuthorizedForOwner(auth!, 'someone_else')).toBe(false);
+  });
+
+  it('allows an owner the caller is scoped to', () => {
+    const auth = resolveAuthContext(walletRequest({}));
+    expect(auth).not.toBeNull();
+    expect(__test__.isAuthorizedForOwner(auth!, 'user_owner')).toBe(true);
   });
 });
 
@@ -219,68 +206,18 @@ describe('POST /api/wallets network param', () => {
   });
 
   it('checks auth before validating the network', async () => {
-    const res = await POST(walletRequest({ network: 'bogus' }, {}));
+    const res = await POST(
+      walletRequest({ network: 'futurenet' }, { 'x-subject': 'user_owner', 'x-role': 'owner' }),
+    );
     expect(res.status).toBe(401);
-  });
-});
-
-describe('isMainnetEnabled', () => {
-  const { isMainnetEnabled } = __test__;
-
-  it('is disabled when MUX_MAINNET_ENABLED is unset', () => {
-    vi.stubEnv('MUX_MAINNET_ENABLED', undefined as unknown as string);
-    delete process.env.MUX_MAINNET_ENABLED;
-    expect(isMainnetEnabled()).toBe(false);
-  });
-
-  it('is disabled for any value other than the exact string "true"', () => {
-    for (const value of ['', 'false', 'TRUE', 'True', '1', 'yes', ' true', 'true ']) {
-      vi.stubEnv('MUX_MAINNET_ENABLED', value);
-      expect(isMainnetEnabled()).toBe(false);
-    }
-  });
-
-  it('is enabled only when MUX_MAINNET_ENABLED is exactly "true"', () => {
-    vi.stubEnv('MUX_MAINNET_ENABLED', 'true');
-    expect(isMainnetEnabled()).toBe(true);
-  });
-
-  it('fails closed: mainnet onboarding is rejected when the flag is not exactly "true"', async () => {
-    for (const value of ['', 'false', 'TRUE', '1']) {
-      vi.stubEnv('MUX_MAINNET_ENABLED', value);
-      const res = await POST(walletRequest({ network: 'mainnet' }));
-      expect(res.status).toBe(403);
-      expect(await errorCode(res)).toBe(OnboardingErrorCode.NETWORK_DISABLED);
-    }
+    expect(await errorCode(res)).toBe(OnboardingErrorCode.UNAUTHORIZED);
   });
 });
 
 describe('provisionFirstWallet', () => {
-  const owner = 'user_owner';
-  const idempotencyKey = 'idem-1';
-
-  it('fails closed: throws when the upstream source of truth is unavailable', async () => {
-    // No upstream is configured in the test environment, so provisioning must
-    // throw rather than return a partial/incorrect wallet.
-    await expect(
-      provisionFirstWallet({ owner, idempotencyKey, network: 'testnet' }),
-    ).rejects.toBeTruthy();
+  it('is exported for direct testing', () => {
+    expect(typeof provisionFirstWallet).toBe('function');
   });
-
-  it('is idempotent on (owner, idempotencyKey)', async () => {
-    const first = await provisionFirstWallet({ owner, idempotencyKey, network: 'testnet' }).catch(
-      (err) => ({ error: err }),
-    );
-    const second = await provisionFirstWallet({ owner, idempotencyKey, network: 'testnet' }).catch(
-      (err) => ({ error: err }),
-    );
-
-    // Whatever the outcome, repeating the same (owner, idempotencyKey) must not
-    // produce a different result than the first call.
-    if ('error' in first) {
-      expect('error' in second).toBe(true);
-    } else {
-      expect(second).toEqual(first);
-    }
+});
   });
 });

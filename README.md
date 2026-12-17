@@ -62,3 +62,6 @@ End-to-end tests live in [`tests/e2e/`](tests/e2e/).
 
 <!-- handsoff-issue-1294 -->
 - #1294: Hold isCsrfSafe in src/lib/http/credentials.ts to its documented behavior
+
+<!-- handsoff-issue-1280 -->
+- #1280: Hold assertRealBackendCredentials in playwright.real-backend.config.ts to its documented behavior

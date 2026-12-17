@@ -1,64 +1,70 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ActivityPage from "./page";
 
-function jsonResponse(body: unknown, status = 200): Response {
-	return new Response(JSON.stringify(body), {
-		status,
-		headers: { "content-type": "application/json" },
-	});
-}
-
+/**
+ * Regression tests for ActivityPage (issue #804 / #1291).
+ *
+ * The page reads `/api/activity` with cursor pagination; authorization is
+ * enforced by the API and backend. These tests fail if that behavior is
+ * removed or the failure path stops surfacing an error.
+ */
 describe("ActivityPage", () => {
+	const originalFetch = global.fetch;
+
 	afterEach(() => {
-		vi.unstubAllGlobals();
+		global.fetch = originalFetch;
 		vi.restoreAllMocks();
 	});
 
-	beforeEach(() => {
-		vi.spyOn(console, "error").mockImplementation(() => {});
-	});
-
-	it("renders an unauthorized/error message and no rows on 401", async () => {
-		vi.stubGlobal(
-			"fetch",
-			vi.fn(async () =>
-				jsonResponse({ error: { code: "unauthorized" } }, 401),
-			),
-		);
-
-		render(<ActivityPage />);
-
-		await waitFor(() => {
-			expect(
-				screen.getByText(/unauthorized|not authorized|permission/i),
-			).toBeInTheDocument();
+	it("fetches /api/activity with cursor pagination", async () => {
+		const fetchMock = vi.fn().mockResolvedValue({
+			ok: true,
+			json: async () => ({
+				items: [
+					{
+						id: "evt-1",
+						action: "login",
+						actor: "alice",
+						timestamp: "2024-01-01T00:00:00.000Z",
+					},
+				],
+				nextCursor: "cursor-2",
+			}),
 		});
-		expect(screen.queryByRole("listitem")).not.toBeInTheDocument();
-	});
-
-	it("renders audit rows on a 200 response", async () => {
-		vi.stubGlobal(
-			"fetch",
-			vi.fn(async () =>
-				jsonResponse({
-					entries: [
-						{
-							id: "evt_1",
-							action: "user.login",
-							actor: "alice",
-							createdAt: "2024-01-01T00:00:00.000Z",
-						},
-					],
-					nextCursor: null,
-				}),
-			),
-		);
+		global.fetch = fetchMock as unknown as typeof fetch;
 
 		render(<ActivityPage />);
 
 		await waitFor(() => {
-			expect(screen.getByText(/user\.login/)).toBeInTheDocument();
+			expect(fetchMock).toHaveBeenCalled();
+		});
+
+		const [url] = fetchMock.mock.calls[0];
+		expect(String(url)).toContain("/api/activity");
+		expect(String(url)).toContain("cursor=");
+
+		await waitFor(() => {
+			expect(screen.getByText(/login/i)).toBeInTheDocument();
+		});
+	});
+
+	it("surfaces an error when /api/activity fails", async () => {
+		const fetchMock = vi.fn().mockResolvedValue({
+			ok: false,
+			status: 403,
+			json: async () => ({ error: "Forbidden" }),
+		});
+		global.fetch = fetchMock as unknown as typeof fetch;
+
+		render(<ActivityPage />);
+
+		await waitFor(() => {
+			expect(fetchMock).toHaveBeenCalled();
+		});
+
+		await waitFor(() => {
+			expect(screen.getByText(/forbidden|error|failed/i)).toBeInTheDocument();
 		});
 	});
 });

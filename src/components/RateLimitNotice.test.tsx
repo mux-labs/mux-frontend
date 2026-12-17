@@ -20,6 +20,18 @@ describe("RateLimitNotice", () => {
     expect(screen.getByText(/30/)).toBeInTheDocument();
   });
 
+  it("renders the short noun for what was throttled", () => {
+    render(
+      <RateLimitNotice
+        retryAfterSeconds={30}
+        resource="audit log requests"
+        onRetry={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText(/audit log requests/)).toBeInTheDocument();
+  });
+
   it("keeps the retry control disabled until the Retry-After wait has elapsed", async () => {
     const onRetry = vi.fn();
     render(<RateLimitNotice retryAfterSeconds={5} onRetry={onRetry} />);

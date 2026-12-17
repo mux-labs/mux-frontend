@@ -213,6 +213,31 @@ describe("classifyRateLimit", () => {
 			expect(classifyRateLimit(new Response(null, { status }), NOW)).toBeNull();
 		},
 	);
+
+	// Regression coverage for the signature contract: classifyRateLimit takes a
+	// Response plus an optional numeric `now` (defaulting to Date.now()). A
+	// change to the parameter list or the default fails here.
+	it("holds the (response, now = Date.now()) call shape", () => {
+		const spy = vi.spyOn(Date, "now").mockReturnValue(NOW);
+		try {
+			const state = classifyRateLimit(rateLimited("5"));
+			expect(state).toEqual({
+				code: "RATE_LIMITED",
+				retryAfterMs: 5_000,
+				retryAt: NOW + 5_000,
+				correlationId: null,
+			});
+		} finally {
+			spy.mockRestore();
+		}
+	});
+
+	// Regression coverage for the guard: an empty or unauthorized response is
+	// not rate-limited and must return null.
+	it("returns null for empty and unauthorized responses", () => {
+		expect(classifyRateLimit(new Response(null), NOW)).toBeNull();
+		expect(classifyRateLimit(new Response(null, { status: 401 }), NOW)).toBeNull();
+	});
 });
 
 describe("fetchWithRetryAfter", () => {
@@ -288,6 +313,8 @@ describe("fetchWithRetryAfter", () => {
 			},
 		);
 
-		expect(fetchImpl
-
-/* … truncated 6744 chars — edit only what you need near the top … */
+		expect(fetchImpl).toHaveBeenCalledTimes(MAX_ATTEMPTS);
+		expect(result.kind).toBe("rate_limited");
+		expect(result.attempts).toBe(MAX_ATTEMPTS);
+	});
+});

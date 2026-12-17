@@ -178,6 +178,35 @@ describe("classifyRateLimit", () => {
 		expect(state?.code).toBe("RATE_LIMITED");
 	});
 
+	// Regression coverage for the documented contract: `retryAt` is the epoch
+	// ms at which the client may retry. A change that returns a relative delay,
+	// a Date, or a value not anchored to `now` fails here.
+	it("reports retryAt as the epoch ms at which the client may retry", () => {
+		const state = classifyRateLimit(rateLimited("5"), NOW);
+		expect(state).not.toBeNull();
+		expect(state?.retryAt).toBe(NOW + 5_000);
+		expect(state?.retryAt).toBeGreaterThan(NOW);
+		expect(state?.retryAt).toBe(state!.retryAfterMs + NOW);
+	});
+
+	it("anchors retryAt to the supplied now, not the wall clock", () => {
+		const later = NOW + 60_000;
+		const state = classifyRateLimit(rateLimited("5"), later);
+		expect(state?.retryAt).toBe(later + 5_000);
+	});
+
+	// Failure path: a 429 without a usable Retry-After header still yields a
+	// retryAt in the future (the documented default), never a past/NaN value.
+	it("falls back to a future retryAt when Retry-After is missing or malformed", () => {
+		for (const header of [undefined, "", "garbage", "-5"]) {
+			const state = classifyRateLimit(rateLimited(header), NOW);
+			expect(state).not.toBeNull();
+			expect(state?.retryAfterMs).toBe(DEFAULT_RETRY_AFTER_MS);
+			expect(state?.retryAt).toBe(NOW + DEFAULT_RETRY_AFTER_MS);
+			expect(state?.retryAt).toBeGreaterThan(NOW);
+		}
+	});
+
 	it.each([200, 201, 204, 301, 400, 401, 403, 404, 500, 502, 503, 504])(
 		"returns null for non-rate-limited status %i",
 		(status) => {

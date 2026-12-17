@@ -208,4 +208,73 @@ if (import.meta.vitest) {
 			).toEqual({});
 		});
 	});
+
+	describe("credentialFingerprintSource", () => {
+		it("returns the raw Authorization header when present", () => {
+			expect(
+				credentialFingerprintSource(
+					makeRequest({ authorization: "Bearer token" }),
+				),
+			).toBe("Bearer token");
+		});
+
+		it("falls back to the raw x-api-key header", () => {
+			expect(
+				credentialFingerprintSource(makeRequest({ "x-api-key": "key" })),
+			).toBe("key");
+		});
+
+		it("falls back to the raw session cookie value", () => {
+			expect(
+				credentialFingerprintSource(
+					makeRequest({
+						cookie: `theme=dark; ${SESSION_COOKIE_NAME}=abc; other=1`,
+					}),
+				),
+			).toBe("abc");
+		});
+
+		it("prefers Authorization over x-api-key and session cookie", () => {
+			expect(
+				credentialFingerprintSource(
+					makeRequest({
+						authorization: "Bearer token",
+						"x-api-key": "key",
+						cookie: `${SESSION_COOKIE_NAME}=abc`,
+					}),
+				),
+			).toBe("Bearer token");
+		});
+
+		it("returns an empty string when no credential is present", () => {
+			expect(
+				credentialFingerprintSource(
+					makeRequest({ origin: APP_ORIGIN }),
+				),
+			).toBe("");
+		});
+	});
+
+	describe("clientIp", () => {
+		it("returns the first x-forwarded-for entry when present", () => {
+			expect(
+				clientIp(
+					makeRequest({
+						"x-forwarded-for": "203.0.113.7, 198.51.100.1",
+						"x-real-ip": "192.0.2.9",
+					}),
+				),
+			).toBe("203.0.113.7");
+		});
+
+		it("falls back to x-real-ip when x-forwarded-for is absent", () => {
+			expect(
+				clientIp(makeRequest({ "x-real-ip": "192.0.2.9" })),
+			).toBe("192.0.2.9");
+		});
+
+		it("returns null when neither header is present", () => {
+			expect(clientIp(makeRequest({ origin: APP_ORIGIN }))).toBeNull();
+		});
+	});
 }

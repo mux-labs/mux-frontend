@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describe, expect, it } from "vitest";
-import { parseRangeDays, POST } from "./route";
+import { auditEntries, parseRangeDays, POST } from "./route";
 
 function postRequest(body: unknown): Request {
   return new Request("http://localhost/api/api-keys", {
@@ -31,6 +30,18 @@ describe("parseRangeDays", () => {
   });
 });
 
+describe("auditEntries", () => {
+  it("holds the signature and rejects an empty keyId", async () => {
+    const result = await auditEntries("", "create", "success", 10);
+    expect(result).toEqual({ ok: false, error: "keyId is required" });
+  });
+
+  it("holds the signature and rejects an unauthorized action", async () => {
+    const result = await auditEntries("key_1", null, null, 10);
+    expect(result).toEqual({ ok: false, error: "action is required" });
+  });
+});
+
 describe("POST /api/api-keys confirmation guard", () => {
   it("rejects rotate without confirm:true with 400 API_KEY_CONFIRMATION_REQUIRED", async () => {
     const response = await POST(postRequest({ action: "rotate", id: "key_1" }));
@@ -47,7 +58,5 @@ describe("POST /api/api-keys confirmation guard", () => {
   it("does not require confirm for create", async () => {
     const response = await POST(postRequest({ action: "create", name: "ci" }));
     expect(await errorCode(response)).not.toBe("API_KEY_CONFIRMATION_REQUIRED");
-  });
-});
   });
 });

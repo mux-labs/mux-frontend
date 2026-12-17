@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { clientIp, isCsrfSafe, readSessionCookie } from "./credentials";
+import { clientIp, credentialFingerprintSource, isCsrfSafe, readSessionCookie } from "./credentials";
 
 const APP_ORIGIN = "https://app.example.com";
 
@@ -111,5 +111,22 @@ describe("clientIp", () => {
 
 	it("returns null when neither header is present (direct connection)", () => {
 		expect(clientIp(requestWithHeaders({}))).toBeNull();
+	});
+});
+
+describe("credentialFingerprintSource", () => {
+	it("returns the raw Authorization header value for hashing into a rate-limit key", () => {
+		const request = requestWithHeaders({ authorization: "Bearer secret-token" });
+		expect(credentialFingerprintSource(request)).toBe("Bearer secret-token");
+	});
+
+	it("returns the raw API-key header value when no Authorization header is present", () => {
+		const request = requestWithHeaders({ "x-api-key": "key-123" });
+		expect(credentialFingerprintSource(request)).toBe("key-123");
+	});
+
+	it("returns null when no credential material is present", () => {
+		const request = requestWithHeaders({ cookie: "session=abc" });
+		expect(credentialFingerprintSource(request)).toBeNull();
 	});
 });

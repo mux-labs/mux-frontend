@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { buildConnectSrcDirective } from './next.config.csp';
-import { normalizeConnectSrcOrigin, resolveConnectSrcOrigins } from './next.config';
+import {
+	default as nextConfig,
+	normalizeConnectSrcOrigin,
+	resolveConnectSrcOrigins,
+} from './next.config';
 
 describe('buildConnectSrcDirective', () => {
 	it('holds the zero-argument signature returning string', () => {
@@ -77,5 +81,31 @@ describe('resolveConnectSrcOrigins', () => {
 
 		expect(Array.isArray(origins)).toBe(true);
 		expect(origins).toEqual(["'self'"]);
+	});
+});
+
+describe('next.config headers', () => {
+	it('holds the zero-argument async headers() signature', () => {
+		const headers = nextConfig.headers;
+
+		expect(typeof headers).toBe('function');
+		expect(headers?.length).toBe(0);
+	});
+
+	it('returns the current headers value for empty or unauthorized input', async () => {
+		const result = await nextConfig.headers?.();
+
+		expect(Array.isArray(result)).toBe(true);
+		expect(result).toEqual([
+			{
+				source: '/(.*)',
+				headers: [
+					{
+						key: 'Content-Security-Policy',
+						value: expect.stringContaining("connect-src 'self'"),
+					},
+				],
+			},
+		]);
 	});
 });

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { describe, expect, expectTypeOf, it } from "vitest";
-import { callerKey, createFixedWindowLimiter } from "./rate-limiter";
+import { describe, expect, expectTypeOf, it, vi } from "vitest";
+import { callerKey, check, createFixedWindowLimiter, reset } from "./rate-limiter";
 
 // Mirrors MAX_TRACKED_KEYS in rate-limiter.ts. The cap is not exported, so we
 // assert the bound via behaviour: spraying this many distinct keys must never
@@ -11,7 +11,88 @@ function makeRequest(headers: Record<string, string> = {}): Request {
 	return new Request("https://example.test/api", { headers });
 }
 
+describe("check", () => {
+	it("holds the (key, now = Date.now()) signature and returns a FixedWindowResult", () => {
+		// Pin the exported call shape: `key` is required, `now` is optional.
+		expect(check.length).toBe(1);
+
+		const result = check("signature-key", 0);
+		expect(typeof result.allowed).toBe("boolean");
+		expect(typeof result.retryAfterMs).toBe("number");
+	});
+
+	it("defaults `now` to Date.now() when omitted", () => {
+		const spy = vi.spyOn(Date, "now").mockReturnValue(1_000);
+		try {
+			const result = check("default-now-key");
+			expect(typeof result.allowed).toBe("boolean");
+			expect(spy).toHaveBeenCalled();
+		} finally {
+			spy.mockRestore();
+		}
+	});
+
+	it("returns the current guard result for an empty key", () => {
+		// The current body treats an empty key as a normal tracked key: the
+		// first check is allowed and the second is denied with a positive
+		// retryAfterMs. If the guard in `check` is removed or changed, this
+		// assertion fails.
+		const first = check("", 0);
+		expect(first.allowed).toBe(true);
+
+		const second = check("", 0);
+		expect(second.allowed).toBe(false);
+		expect(second.retryAfterMs).toBeGreaterThan(0);
+	});
+});
+
+describe("reset", () => {
+	it("holds the reset(): void signature", () => {
+		// Pin the exported call shape: `reset` takes no parameters.
+		expect(reset.length).toBe(0);
+	});
+
+	it("returns undefined and clears tracked windows", () => {
+		// The current body returns void (undefined) and clears the shared
+		// window map. If the guard in `reset` is removed or changed, this
+		// assertion fails.
+		const first = check("reset-key", 0);
+		expect(first.allowed).toBe(true);
+		expect(check("reset-key", 0).allowed).toBe(false);
+
+		const result = reset();
+		expect(result).toBeUndefined();
+
+		expect(check("reset-key", 0).allowed).toBe(true);
+	});
+});
+
 describe("createFixedWindowLimiter", () => {
+	it("holds the (limit, windowMs) signature and returns a FixedWindowLimiter", () => {
+		// Pin the exported call shape: exactly two numeric parameters.
+		expect(createFixedWindowLimiter.length).toBe(2);
+
+		const limiter = createFixedWindowLimiter(3, 1_000);
+		expect(typeof limiter.check).toBe("function");
+		expect(typeof limiter.reset).toBe("function");
+	});
+
+	it("returns the current guard result for an empty key", () => {
+		const limiter = createFixedWindowLimiter(1, 1_000);
+		const now = 0;
+
+		// The current body treats an empty key as a normal tracked key: the
+		// first check is allowed and the second is denied with a positive
+		// retryAfterMs. If the guard in createFixedWindowLimiter is removed or
+		// changed, this assertion fails.
+		const first = limiter.check("", now);
+		expect(first.allowed).toBe(true);
+
+		const second = limiter.check("", now);
+		expect(second.allowed).toBe(false);
+		expect(second.retryAfterMs).toBeGreaterThan(0);
+	});
+
 	it("allows up to `limit` requests then denies with a positive retryAfterMs", () => {
 		const limiter = createFixedWindowLimiter(3, 1_000);
 		const now = 1_000;

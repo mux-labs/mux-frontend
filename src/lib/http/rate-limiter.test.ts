@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { callerKey, check, createFixedWindowLimiter } from "./rate-limiter";
+import { callerKey, check, createFixedWindowLimiter, reset } from "./rate-limiter";
 
 // Mirrors MAX_TRACKED_KEYS in rate-limiter.ts. The cap is not exported, so we
 // assert the bound via behaviour: spraying this many distinct keys must never
@@ -42,6 +42,27 @@ describe("check", () => {
 		const second = check("", 0);
 		expect(second.allowed).toBe(false);
 		expect(second.retryAfterMs).toBeGreaterThan(0);
+	});
+});
+
+describe("reset", () => {
+	it("holds the reset(): void signature", () => {
+		// Pin the exported call shape: `reset` takes no parameters.
+		expect(reset.length).toBe(0);
+	});
+
+	it("returns undefined and clears tracked windows", () => {
+		// The current body returns void (undefined) and clears the shared
+		// window map. If the guard in `reset` is removed or changed, this
+		// assertion fails.
+		const first = check("reset-key", 0);
+		expect(first.allowed).toBe(true);
+		expect(check("reset-key", 0).allowed).toBe(false);
+
+		const result = reset();
+		expect(result).toBeUndefined();
+
+		expect(check("reset-key", 0).allowed).toBe(true);
 	});
 });
 

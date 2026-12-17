@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { describe, expect, it } from "vitest";
 import { parseRangeDays, POST } from "./route";
 
 function postRequest(body: unknown): Request {
@@ -47,7 +46,5 @@ describe("POST /api/api-keys confirmation guard", () => {
   it("does not require confirm for create", async () => {
     const response = await POST(postRequest({ action: "create", name: "ci" }));
     expect(await errorCode(response)).not.toBe("API_KEY_CONFIRMATION_REQUIRED");
-  });
-});
   });
 });

@@ -1,38 +1,75 @@
 import { NextRequest } from 'next/server';
-import { resolveCallerRole } from './route';
+import { DELETE } from './route';
+import { mockTeam } from '../store';
 
-describe('resolveCallerRole', () => {
-  it('resolves the caller role from the session/JWT', () => {
-    const adminReq = new NextRequest('http://localhost/api/team/1', {
-      headers: { authorization: 'Bearer token', 'x-role': 'admin' },
-    });
-    expect(resolveCallerRole(adminReq)).toBe('admin');
+describe('DELETE /api/team/[id]', () => {
+  const originalTeam = [...mockTeam];
 
-    const devReq = new NextRequest('http://localhost/api/team/1', {
-      headers: { authorization: 'ApiKey token', 'x-role': 'developer' },
-    });
-    expect(resolveCallerRole(devReq)).toBe('developer');
+  beforeEach(() => {
+    mockTeam.splice(0, mockTeam.length, ...originalTeam);
   });
 
-  it('denies by default: returns null when unauthorized', () => {
-    const noAuthReq = new NextRequest('http://localhost/api/team/1', {
-      headers: { 'x-role': 'admin' },
-    });
-    expect(resolveCallerRole(noAuthReq)).toBeNull();
+  afterAll(() => {
+    mockTeam.splice(0, mockTeam.length, ...originalTeam);
+  });
 
-    const badSchemeReq = new NextRequest('http://localhost/api/team/1', {
-      headers: { authorization: 'Basic token', 'x-role': 'admin' },
+  function makeRequest(role?: 'admin' | 'developer', auth = true) {
+    const headers: Record<string, string> = {};
+    if (auth) {
+      headers.authorization = 'Bearer test-token';
+    }
+    if (role) {
+      headers['x-role'] = role;
+    }
+    return new NextRequest('http://localhost/api/team/member-1', {
+      method: 'DELETE',
+      headers,
     });
-    expect(resolveCallerRole(badSchemeReq)).toBeNull();
+  }
 
-    const missingTokenReq = new NextRequest('http://localhost/api/team/1', {
-      headers: { authorization: 'Bearer', 'x-role': 'admin' },
-    });
-    expect(resolveCallerRole(missingTokenReq)).toBeNull();
+  it('removes a member when called by an admin', async () => {
+    const target = mockTeam[0];
+    expect(target).toBeDefined();
 
-    const unknownRoleReq = new NextRequest('http://localhost/api/team/1', {
-      headers: { authorization: 'Bearer token', 'x-role': 'guest' },
+    const res = await DELETE(makeRequest('admin'), {
+      params: Promise.resolve({ id: target.id }),
     });
-    expect(resolveCallerRole(unknownRoleReq)).toBeNull();
+
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.member.id).toBe(target.id);
+    expect(mockTeam.find((m) => m.id === target.id)).toBeUndefined();
+  });
+
+  it('rejects non-admin callers with 403', async () => {
+    const target = mockTeam[0];
+    expect(target).toBeDefined();
+
+    const res = await DELETE(makeRequest('developer'), {
+      params: Promise.resolve({ id: target.id }),
+    });
+
+    expect(res.status).toBe(403);
+    expect(mockTeam.find((m) => m.id === target.id)).toBeDefined();
+  });
+
+  it('rejects unauthenticated callers with 401', async () => {
+    const target = mockTeam[0];
+    expect(target).toBeDefined();
+
+    const res = await DELETE(makeRequest(undefined, false), {
+      params: Promise.resolve({ id: target.id }),
+    });
+
+    expect(res.status).toBe(401);
+    expect(mockTeam.find((m) => m.id === target.id)).toBeDefined();
+  });
+
+  it('returns 404 when the member does not exist', async () => {
+    const res = await DELETE(makeRequest('admin'), {
+      params: Promise.resolve({ id: 'does-not-exist' }),
+    });
+
+    expect(res.status).toBe(404);
   });
 });

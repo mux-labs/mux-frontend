@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createFixedWindowLimiter } from "@/lib/http/rate-limiter";
-import { maintenanceRetryAfterSeconds } from "./route";
+import { inFlightKeys, maintenanceRetryAfterSeconds, markInFlight } from "./route";
 
 function maintenanceUpstream(retryAfter?: string): Response {
 	const headers = new Headers();
@@ -75,5 +75,41 @@ describe("createFixedWindowLimiter", () => {
 			// busy-wait past the fixed window
 		}
 		expect(limiter.check("caller").allowed).toBe(true);
+	});
+});
+
+describe("markInFlight", () => {
+	it("treats a repeated key as a replay and a fresh key as new", () => {
+		inFlightKeys.clear();
+		expect(markInFlight("key-a")).toBe(false);
+		expect(markInFlight("key-a")).toBe(true);
+	});
+
+	it("bounds retained keys and evicts the oldest first", () => {
+		inFlightKeys.clear();
+		const total = 1000;
+		for (let i = 0; i < total; i++) {
+			expect(markInFlight(`key-${i}`)).toBe(false);
+		}
+		expect(inFlightKeys.size).toBe(total);
+
+		// Adding one more key must evict the oldest (key-0) and keep the bound.
+		expect(markInFlight("key-overflow")).toBe(false);
+		expect(inFlightKeys.size).toBe(total);
+		expect(inFlightKeys.has("key-0")).toBe(false);
+		expect(inFlightKeys.has("key-overflow")).toBe(true);
+	});
+
+	it("treats an evicted key as new and forwards it", () => {
+		inFlightKeys.clear();
+		const total = 1000;
+		for (let i = 0; i < total; i++) {
+			markInFlight(`key-${i}`);
+		}
+		// Evict key-0 by inserting a new key.
+		markInFlight("key-overflow");
+		expect(inFlightKeys.has("key-0")).toBe(false);
+		// The evicted key is now treated as new (not a replay).
+		expect(markInFlight("key-0")).toBe(false);
 	});
 });

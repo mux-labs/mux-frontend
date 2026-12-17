@@ -1,26 +1,38 @@
 import { describe, expect, it } from "vitest";
-import { redact } from "./guards";
+import { isAuthorized } from "./guards";
 
-describe("redact", () => {
-  it("never echoes raw key material, only its length", () => {
-    const secret = "sk_live_abcdef123456";
-    const result = redact(secret);
-    expect(result).toBe(`[redacted:${secret.length}]`);
-    expect(result).not.toContain(secret);
+describe("isAuthorized", () => {
+  it("accepts a Request and returns a boolean", () => {
+    const result = isAuthorized(new Request("http://localhost/api/api-keys"));
+    expect(typeof result).toBe("boolean");
   });
 
-  it("reports the length of a single-character secret", () => {
-    expect(redact("x")).toBe("[redacted:1]");
+  it("denies an empty/unauthorized request", () => {
+    expect(isAuthorized(new Request("http://localhost/api/api-keys"))).toBe(false);
   });
 
-  it("falls back to a bare marker for non-string values", () => {
-    expect(redact(undefined)).toBe("[redacted]");
-    expect(redact(null)).toBe("[redacted]");
-    expect(redact(12345)).toBe("[redacted]");
-    expect(redact({ token: "sk_live_abcdef123456" })).toBe("[redacted]");
+  it("denies a malformed authorization header without a token", () => {
+    const request = new Request("http://localhost/api/api-keys", {
+      headers: { authorization: "Bearer" },
+    });
+    expect(isAuthorized(request)).toBe(false);
   });
 
-  it("falls back to a bare marker for an empty string", () => {
-    expect(redact("")).toBe("[redacted]");
+  it("denies an unsupported scheme", () => {
+    const request = new Request("http://localhost/api/api-keys", {
+      headers: { authorization: "Basic abc123" },
+    });
+    expect(isAuthorized(request)).toBe(false);
+  });
+
+  it("allows Bearer and ApiKey schemes with a token", () => {
+    const bearer = new Request("http://localhost/api/api-keys", {
+      headers: { authorization: "Bearer token" },
+    });
+    const apiKey = new Request("http://localhost/api/api-keys", {
+      headers: { authorization: "ApiKey token" },
+    });
+    expect(isAuthorized(bearer)).toBe(true);
+    expect(isAuthorized(apiKey)).toBe(true);
   });
 });

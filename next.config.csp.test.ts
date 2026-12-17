@@ -1,24 +1,36 @@
-import { parseConnectSrcOrigins } from './next.config.csp';
+import {
+  DEFAULT_CONNECT_SRC_ORIGINS,
+  resolveConnectSrcOrigins,
+} from './next.config.csp';
 
-describe('parseConnectSrcOrigins', () => {
-  it('accepts string | undefined and returns string[]', () => {
-    const fromUndefined: string[] = parseConnectSrcOrigins(undefined);
-    const fromString: string[] = parseConnectSrcOrigins('https://api.muxprotocol.io');
-
-    expect(Array.isArray(fromUndefined)).toBe(true);
-    expect(Array.isArray(fromString)).toBe(true);
+describe('resolveConnectSrcOrigins', () => {
+  it('accepts an optional NodeJS.ProcessEnv and returns string[]', () => {
+    const env: NodeJS.ProcessEnv = {};
+    const result: string[] = resolveConnectSrcOrigins(env);
+    expect(Array.isArray(result)).toBe(true);
+    expect(result.every((origin) => typeof origin === 'string')).toBe(true);
   });
 
-  it('returns an empty array for empty input', () => {
-    expect(parseConnectSrcOrigins(undefined)).toEqual([]);
-    expect(parseConnectSrcOrigins('')).toEqual([]);
+  it('defaults to process.env when called without arguments', () => {
+    const result: string[] = resolveConnectSrcOrigins();
+    expect(Array.isArray(result)).toBe(true);
+    expect(result[0]).toBe("'self'");
   });
 
-  it('drops unauthorized origins and keeps valid https origins', () => {
-    expect(parseConnectSrcOrigins('*')).toEqual([]);
-    expect(parseConnectSrcOrigins('http://api.muxprotocol.io')).toEqual([]);
-    expect(
-      parseConnectSrcOrigins('https://api.muxprotocol.io,*,http://evil.example')
-    ).toEqual(['https://api.muxprotocol.io']);
+  it('fails closed for empty input by returning only self and defaults', () => {
+    const result = resolveConnectSrcOrigins({});
+    expect(result).toEqual(["'self'", ...DEFAULT_CONNECT_SRC_ORIGINS]);
+  });
+
+  it('drops unauthorized or broad-scheme origins from the allowlist', () => {
+    const result = resolveConnectSrcOrigins({
+      NEXT_PUBLIC_API_URL: 'http://insecure.example.com',
+      NEXT_PUBLIC_CONNECT_SRC_ALLOWLIST: '* , https: , https://allowed.example.com',
+    });
+    expect(result).toEqual([
+      "'self'",
+      ...DEFAULT_CONNECT_SRC_ORIGINS,
+      'https://allowed.example.com',
+    ]);
   });
 });

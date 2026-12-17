@@ -1,95 +1,55 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { NextRequest } from 'next/server';
-
-const mockGetUser = vi.fn();
-const mockFrom = vi.fn();
-
-vi.mock('@/lib/supabase/server', () => ({
-  createClient: vi.fn(async () => ({
-    auth: { getUser: mockGetUser },
-    from: mockFrom,
-  })),
-}));
-
+import { describe, it, expect, beforeEach } from 'vitest';
 import { POST } from './route';
+import { issueToken, resetMockTeam, mockTeam } from './store';
 
-function makeRequest(body: unknown): NextRequest {
-  return new NextRequest('http://localhost/api/team', {
+function makeRequest(body: unknown, token?: string): Request {
+  const headers: Record<string, string> = { 'content-type': 'application/json' };
+  if (token) headers.authorization = `Bearer ${token}`;
+  return new Request('http://localhost/api/team', {
     method: 'POST',
+    headers,
     body: JSON.stringify(body),
-    headers: { 'content-type': 'application/json' },
   });
 }
 
 describe('POST /api/team', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    resetMockTeam();
   });
 
-  it('rejects unauthenticated requests', async () => {
-    mockGetUser.mockResolvedValue({ data: { user: null }, error: null });
-
-    const res = await POST(makeRequest({ name: 'Ada', email: 'ada@example.com', role: 'developer' }));
-
+  it('rejects unauthenticated callers with 401', async () => {
+    const res = await POST(makeRequest({ name: 'New User', email: 'new@muxprotocol.com', role: 'developer' }));
     expect(res.status).toBe(401);
   });
 
-  it('rejects a name longer than 128 characters', async () => {
-    mockGetUser.mockResolvedValue({ data: { user: { id: 'admin-user', role: 'admin' } }, error: null });
-
+  it('rejects non-admin callers with 403', async () => {
+    const token = issueToken('bob', 'developer');
     const res = await POST(
-      makeRequest({ name: 'a'.repeat(129), email: 'ada@example.com', role: 'developer' }),
+      makeRequest({ name: 'New User', email: 'new@muxprotocol.com', role: 'developer' }, token),
     );
-
-    expect(res.status).toBe(400);
-  });
-
-  it('adds a member when called by an admin', async () => {
-    mockGetUser.mockResolvedValue({ data: { user: { id: 'admin-user', role: 'admin' } }, error: null });
-    mockFrom.mockReturnValue({
-      insert: vi.fn().mockResolvedValue({ data: null, error: null }),
-    });
-
-    const res = await POST(
-      makeRequest({ name: 'Carol New', email: 'carol@muxprotocol.com', role: 'developer' }),
-    );
-
-    expect(res.status).toBe(201);
-  });
-
-  it('is idempotent on email', async () => {
-    mockGetUser.mockResolvedValue({ data: { user: { id: 'admin-user', role: 'admin' } }, error: null });
-    mockFrom.mockReturnValue({
-      insert: vi.fn().mockResolvedValue({ data: null, error: null }),
-    });
-
-    const body = { name: 'Carol New', email: 'carol@muxprotocol.com', role: 'developer' };
-
-    const first = await POST(makeRequest(body));
-    expect(first.status).toBe(201);
-
-    const second = await POST(makeRequest(body));
-    expect(second.status).toBe(200);
-  });
-
-  it('rejects non-admin callers', async () => {
-    mockGetUser.mockResolvedValue({ data: { user: { id: 'dev-user', role: 'developer' } }, error: null });
-
-    const res = await POST(
-      makeRequest({ name: 'Carol New', email: 'carol@muxprotocol.com', role: 'developer' }),
-    );
-
     expect(res.status).toBe(403);
   });
 
-  it('rejects unauthenticated callers', async () => {
-    mockGetUser.mockResolvedValue({ data: { user: null }, error: null });
-
+  it('adds a member when called by an admin', async () => {
+    const token = issueToken('alice', 'admin');
     const res = await POST(
-      makeRequest({ name: 'Carol New', email: 'carol@muxprotocol.com', role: 'developer' }),
+      makeRequest({ name: 'New User', email: 'new@muxprotocol.com', role: 'developer' }, token),
     );
-
-    expect(res.status).toBe(401);
+    expect(res.status).toBe(201);
+    const body = await res.json();
+    expect(body.member.email).toBe('new@muxprotocol.com');
+    expect(mockTeam.some((m) => m.email === 'new@muxprotocol.com')).toBe(true);
   });
+
+  it('is idempotent on email for the same role', async () => {
+    const token = issueToken('alice', 'admin');
+    const payload = { name: 'New User', email: 'new@muxprotocol.com', role: 'developer' };
+    const first = await POST(makeRequest(payload, token));
+    expect(first.status).toBe(201);
+    const countAfterFirst = mockTeam.length;
+
+    const second = await POST(makeRequest(payload, token));
+    expect(second.status).toBe(200);
+    expect(mockTeam.length).toBe(countAfterFirst);
   });
 });

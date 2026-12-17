@@ -11,7 +11,7 @@ vi.mock('@/lib/supabase/server', () => ({
   })),
 }));
 
-import { POST } from './route';
+import { POST, resolveCallerRole } from './route';
 
 function makeRequest(body: unknown): NextRequest {
   return new NextRequest('http://localhost/api/team', {
@@ -20,6 +20,24 @@ function makeRequest(body: unknown): NextRequest {
     headers: { 'content-type': 'application/json' },
   });
 }
+
+describe('resolveCallerRole', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('resolves the caller role from the session/JWT when authorized', async () => {
+    mockGetUser.mockResolvedValue({ data: { user: { id: 'admin-user', role: 'admin' } }, error: null });
+
+    await expect(resolveCallerRole()).resolves.toBe('admin');
+  });
+
+  it('returns null (deny-by-default) when the caller is unauthorized', async () => {
+    mockGetUser.mockResolvedValue({ data: { user: null }, error: null });
+
+    await expect(resolveCallerRole()).resolves.toBeNull();
+  });
+});
 
 describe('POST /api/team', () => {
   beforeEach(() => {
@@ -90,6 +108,5 @@ describe('POST /api/team', () => {
     );
 
     expect(res.status).toBe(401);
-  });
   });
 });

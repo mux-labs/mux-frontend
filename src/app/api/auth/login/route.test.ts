@@ -3,6 +3,7 @@ import {
 	authenticate,
 	DEFAULT_SESSION_MAX_AGE_SECONDS,
 	parseMaxAge,
+	redactEmail,
 } from "./route";
 
 describe("parseMaxAge", () => {
@@ -52,5 +53,22 @@ describe("authenticate", () => {
 		await expect(
 			authenticate("unknown@example.com", "wrong-password"),
 		).resolves.toBeNull();
+	});
+});
+
+describe("redactEmail", () => {
+	it("keeps the (email: string) => string signature", () => {
+		const redactEmailFn: (email: string) => string = redactEmail;
+		expect(redactEmailFn.length).toBe(1);
+	});
+
+	it("returns a string for an empty input", () => {
+		const result: string = redactEmail("");
+		expect(typeof result).toBe("string");
+	});
+
+	it("returns a string for an unauthorized input", () => {
+		const result: string = redactEmail("unknown@example.com");
+		expect(typeof result).toBe("string");
 	});
 });

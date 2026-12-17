@@ -208,4 +208,50 @@ if (import.meta.vitest) {
 			).toEqual({});
 		});
 	});
+
+	describe("credentialFingerprintSource", () => {
+		it("returns the raw Authorization header when present", () => {
+			expect(
+				credentialFingerprintSource(
+					makeRequest({ authorization: "Bearer token" }),
+				),
+			).toBe("Bearer token");
+		});
+
+		it("falls back to the raw x-api-key header", () => {
+			expect(
+				credentialFingerprintSource(makeRequest({ "x-api-key": "key" })),
+			).toBe("key");
+		});
+
+		it("falls back to the raw session cookie value", () => {
+			expect(
+				credentialFingerprintSource(
+					makeRequest({
+						cookie: `theme=dark; ${SESSION_COOKIE_NAME}=abc; other=1`,
+					}),
+				),
+			).toBe("abc");
+		});
+
+		it("prefers Authorization over x-api-key and session cookie", () => {
+			expect(
+				credentialFingerprintSource(
+					makeRequest({
+						authorization: "Bearer token",
+						"x-api-key": "key",
+						cookie: `${SESSION_COOKIE_NAME}=abc`,
+					}),
+				),
+			).toBe("Bearer token");
+		});
+
+		it("returns an empty string when no credential is present", () => {
+			expect(
+				credentialFingerprintSource(
+					makeRequest({ origin: APP_ORIGIN }),
+				),
+			).toBe("");
+		});
+	});
 }

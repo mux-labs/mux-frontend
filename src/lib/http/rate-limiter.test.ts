@@ -11,6 +11,31 @@ function makeRequest(headers: Record<string, string> = {}): Request {
 }
 
 describe("createFixedWindowLimiter", () => {
+	it("holds the (limit, windowMs) signature and returns a FixedWindowLimiter", () => {
+		// Pin the exported call shape: exactly two numeric parameters.
+		expect(createFixedWindowLimiter.length).toBe(2);
+
+		const limiter = createFixedWindowLimiter(3, 1_000);
+		expect(typeof limiter.check).toBe("function");
+		expect(typeof limiter.reset).toBe("function");
+	});
+
+	it("returns the current guard result for an empty key", () => {
+		const limiter = createFixedWindowLimiter(1, 1_000);
+		const now = 0;
+
+		// The current body treats an empty key as a normal tracked key: the
+		// first check is allowed and the second is denied with a positive
+		// retryAfterMs. If the guard in createFixedWindowLimiter is removed or
+		// changed, this assertion fails.
+		const first = limiter.check("", now);
+		expect(first.allowed).toBe(true);
+
+		const second = limiter.check("", now);
+		expect(second.allowed).toBe(false);
+		expect(second.retryAfterMs).toBeGreaterThan(0);
+	});
+
 	it("allows up to `limit` requests then denies with a positive retryAfterMs", () => {
 		const limiter = createFixedWindowLimiter(3, 1_000);
 		const now = 1_000;

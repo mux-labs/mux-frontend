@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildConnectSrcDirective } from './next.config.csp';
-import { normalizeConnectSrcOrigin } from './next.config';
+import { normalizeConnectSrcOrigin, resolveConnectSrcOrigins } from './next.config';
 
 describe('buildConnectSrcDirective', () => {
 	it('returns the joined connect-src directive string', () => {
@@ -47,5 +47,21 @@ describe('normalizeConnectSrcOrigin', () => {
 
 	it('returns null for unauthorized input', () => {
 		expect(normalizeConnectSrcOrigin('https://unauthorized.example.com')).toBeNull();
+	});
+});
+
+describe('resolveConnectSrcOrigins', () => {
+	it('holds the zero-argument signature returning string[]', () => {
+		const resolve: () => string[] = resolveConnectSrcOrigins;
+
+		expect(resolve.length).toBe(0);
+		expect(typeof resolve).toBe('function');
+	});
+
+	it('returns the current value for empty or unauthorized input', () => {
+		const origins = resolveConnectSrcOrigins();
+
+		expect(Array.isArray(origins)).toBe(true);
+		expect(origins).toEqual(["'self'"]);
 	});
 });

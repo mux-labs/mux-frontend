@@ -1,4 +1,19 @@
-import { getConnectSrcAllowlist, DEFAULT_CONNECT_SRC_ORIGINS } from './next.config.csp';
+import { buildCSPHeader, getConnectSrcAllowlist, DEFAULT_CONNECT_SRC_ORIGINS } from './next.config.csp';
+
+describe('buildCSPHeader', () => {
+  it('accepts a CSPDirective object and returns a string', () => {
+    const result = buildCSPHeader({});
+    expect(typeof result).toBe('string');
+  });
+
+  it('throws for empty directives input', () => {
+    expect(() => buildCSPHeader({})).toThrow();
+  });
+
+  it('throws for unauthorized directives input', () => {
+    expect(() => buildCSPHeader({ 'script-src': ["'unsafe-eval'"] })).toThrow();
+  });
+});
 
 describe('getConnectSrcAllowlist', () => {
   it('accepts an optional NodeJS.ProcessEnv argument and returns string[]', () => {

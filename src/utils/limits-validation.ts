@@ -37,7 +37,9 @@ const ALLOWED_KEYS: ReadonlyArray<keyof LimitsInput> = [
 	"monthly",
 ];
 
-function validateAmount(raw: string | undefined): LimitsErrorCode | number {
+export function validateAmount(
+	raw: string | undefined,
+): LimitsErrorCode | number {
 	if (raw === undefined || raw.trim() === "") return "LIMIT_REQUIRED";
 	const value = raw.trim();
 	if (!/^-?\d+(\.\d+)?$/.test(value)) return "LIMIT_NOT_NUMERIC";

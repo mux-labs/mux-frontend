@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseRangeDays, POST } from "./route";
+import { auditEntries, parseRangeDays, POST } from "./route";
 
 function postRequest(body: unknown): Request {
   return new Request("http://localhost/api/api-keys", {
@@ -27,6 +27,18 @@ describe("parseRangeDays", () => {
 
   it("defaults to 30 days when the parameter is missing", () => {
     expect(parseRangeDays(null)).toBe(30);
+  });
+});
+
+describe("auditEntries", () => {
+  it("holds the signature and rejects an empty keyId", async () => {
+    const result = await auditEntries("", "create", "success", 10);
+    expect(result).toEqual({ ok: false, error: "keyId is required" });
+  });
+
+  it("holds the signature and rejects an unauthorized action", async () => {
+    const result = await auditEntries("key_1", null, null, 10);
+    expect(result).toEqual({ ok: false, error: "action is required" });
   });
 });
 

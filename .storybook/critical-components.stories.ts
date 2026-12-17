@@ -14,7 +14,7 @@ interface CriticalComponentProps {
   type: 'wallet' | 'transaction' | 'auth' | 'payment';
 }
 
-function CriticalComponentDisplay(props: CriticalComponentProps) {
+export function CriticalComponentDisplay(props: CriticalComponentProps) {
   const isCritical = props.status === 'critical';
   return (
     <div className={`p-4 border rounded-lg ${isCritical ? 'border-red-500' : 'border-yellow-500'}`}>

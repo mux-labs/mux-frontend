@@ -3,6 +3,20 @@ import { buildConnectSrcDirective } from './next.config.csp';
 import { normalizeConnectSrcOrigin, resolveConnectSrcOrigins } from './next.config';
 
 describe('buildConnectSrcDirective', () => {
+	it('holds the zero-argument signature returning string', () => {
+		const build: () => string = buildConnectSrcDirective;
+
+		expect(build.length).toBe(0);
+		expect(typeof build).toBe('function');
+	});
+
+	it('returns the current value for empty or unauthorized input', () => {
+		const directive = buildConnectSrcDirective();
+
+		expect(typeof directive).toBe('string');
+		expect(directive).toBe("connect-src 'self'");
+	});
+
 	it('returns the joined connect-src directive string', () => {
 		const directive = buildConnectSrcDirective([
 			"'self'",

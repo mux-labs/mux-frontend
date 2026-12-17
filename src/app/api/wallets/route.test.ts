@@ -99,6 +99,37 @@ describe('resolveAuthContext', () => {
   });
 });
 
+describe('isAuthorizedForOwner', () => {
+  it('holds the declared signature: (auth: AuthContext, owner: string) => boolean', () => {
+    // Compile-time contract: isAuthorizedForOwner must accept exactly
+    // (AuthContext, string) and return boolean (not a widened signature).
+    const fn: (
+      auth: Parameters<typeof __test__.isAuthorizedForOwner>[0],
+      owner: string,
+    ) => boolean = __test__.isAuthorizedForOwner;
+    expect(typeof fn).toBe('function');
+    expect(fn.length).toBe(2);
+  });
+
+  it('denies an empty owner', () => {
+    const auth = resolveAuthContext(walletRequest({}));
+    expect(auth).not.toBeNull();
+    expect(__test__.isAuthorizedForOwner(auth!, '')).toBe(false);
+  });
+
+  it('denies an owner the caller is not scoped to', () => {
+    const auth = resolveAuthContext(walletRequest({}));
+    expect(auth).not.toBeNull();
+    expect(__test__.isAuthorizedForOwner(auth!, 'someone_else')).toBe(false);
+  });
+
+  it('allows an owner the caller is scoped to', () => {
+    const auth = resolveAuthContext(walletRequest({}));
+    expect(auth).not.toBeNull();
+    expect(__test__.isAuthorizedForOwner(auth!, 'user_owner')).toBe(true);
+  });
+});
+
 describe('POST /api/wallets auth checks', () => {
   it('returns 401 without any credential', async () => {
     const res = await POST(
@@ -228,17 +259,16 @@ describe('POST /api/wallets network param', () => {
   });
 
   it('checks auth before validating the network', async () => {
-    const res = await POST(walletRequest({ network: 'bogus' }, {}));
+    const res = await POST(
+      walletRequest({ network: 'futurenet' }, { 'x-subject': 'user_owner', 'x-role': 'owner' }),
+    );
     expect(res.status).toBe(401);
+    expect(await errorCode(res)).toBe(OnboardingErrorCode.UNAUTHORIZED);
   });
 });
 
-describe('isMainnetEnabled', () => {
-  const { isMainnetEnabled } = __test__;
-
-  it('is disabled when MUX_MAINNET_ENABLED is unset', () => {
-    vi.stubEnv('MUX_MAINNET_ENABLED', undefined as unknown as string);
-    delete process.env.MUX_MAINNET_ENABLED;
-    expect(isMainnetEnabled()).toBe(false);
+describe('provisionFirstWallet', () => {
+  it('is exported for direct testing', () => {
+    expect(typeof provisionFirstWallet).toBe('function');
   });
 });

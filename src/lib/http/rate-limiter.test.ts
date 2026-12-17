@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import { callerKey, createFixedWindowLimiter } from "./rate-limiter";
 
 // Mirrors MAX_TRACKED_KEYS in rate-limiter.ts. The cap is not exported, so we
@@ -99,6 +99,10 @@ describe("createFixedWindowLimiter", () => {
 });
 
 describe("callerKey", () => {
+	it("holds the exported signature `(request: Request) => string`", () => {
+		expectTypeOf(callerKey).toEqualTypeOf<(request: Request) => string>();
+	});
+
 	it("prefers the first x-forwarded-for hop", () => {
 		const request = makeRequest({
 			"x-forwarded-for": "203.0.113.7, 10.0.0.1",

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildConnectSrcDirective } from './next.config.csp';
+import { normalizeConnectSrcOrigin } from './next.config';
 
 describe('buildConnectSrcDirective', () => {
 	it('returns the joined connect-src directive string', () => {
@@ -29,5 +30,22 @@ describe('buildConnectSrcDirective', () => {
 		// not the intermediate array or a bare source list.
 		expect(directive).not.toEqual(["'self'", 'https://a.test']);
 		expect(directive).not.toBe("'self' https://a.test");
+	});
+});
+
+describe('normalizeConnectSrcOrigin', () => {
+	it('accepts a single string argument and returns string | null', () => {
+		const normalize: (raw: string) => string | null = normalizeConnectSrcOrigin;
+
+		expect(normalize.length).toBe(1);
+		expect(typeof normalize).toBe('function');
+	});
+
+	it('returns null for empty input', () => {
+		expect(normalizeConnectSrcOrigin('')).toBeNull();
+	});
+
+	it('returns null for unauthorized input', () => {
+		expect(normalizeConnectSrcOrigin('https://unauthorized.example.com')).toBeNull();
 	});
 });

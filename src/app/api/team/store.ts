@@ -73,6 +73,19 @@ export function addMockTeamMember(input: {
 }
 
 /**
+ * Remove a member from the mock store by id.
+ *
+ * Returns the removed member, or `null` when no member with that id exists so
+ * the route can respond with 404 `MEMBER_NOT_FOUND`.
+ */
+export function removeMockTeamMember(id: string): TeamMember | null {
+  const index = mockTeam.findIndex((m) => m.id === id);
+  if (index === -1) return null;
+  const [removed] = mockTeam.splice(index, 1);
+  return removed;
+}
+
+/**
  * Verify the caller's bearer token and derive their role from the token itself.
  *
  * The `x-role` header is intentionally ignored: it is caller-controlled and must

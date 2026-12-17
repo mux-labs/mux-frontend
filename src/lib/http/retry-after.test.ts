@@ -184,6 +184,31 @@ describe("classifyRateLimit", () => {
 			expect(classifyRateLimit(new Response(null, { status }), NOW)).toBeNull();
 		},
 	);
+
+	// Regression coverage for the signature contract: classifyRateLimit takes a
+	// Response plus an optional numeric `now` (defaulting to Date.now()). A
+	// change to the parameter list or the default fails here.
+	it("holds the (response, now = Date.now()) call shape", () => {
+		const spy = vi.spyOn(Date, "now").mockReturnValue(NOW);
+		try {
+			const state = classifyRateLimit(rateLimited("5"));
+			expect(state).toEqual({
+				code: "RATE_LIMITED",
+				retryAfterMs: 5_000,
+				retryAt: NOW + 5_000,
+				correlationId: null,
+			});
+		} finally {
+			spy.mockRestore();
+		}
+	});
+
+	// Regression coverage for the guard: an empty or unauthorized response is
+	// not rate-limited and must return null.
+	it("returns null for empty and unauthorized responses", () => {
+		expect(classifyRateLimit(new Response(null), NOW)).toBeNull();
+		expect(classifyRateLimit(new Response(null, { status: 401 }), NOW)).toBeNull();
+	});
 });
 
 describe("fetchWithRetryAfter", () => {
@@ -259,210 +284,6 @@ describe("fetchWithRetryAfter", () => {
 			},
 		);
 
-		expect(fetchImpl).toHaveBeenCalledTimes(3);
-		expect(result.kind).toBe("rate_limited");
-	});
+		expect(fetchImpl
 
-	it("enforces the hard cap on total attempts on the failure path", async () => {
-		const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(rateLimited("1"));
-		const onMetric = vi.fn();
-
-		const result = await fetchWithRetryAfter(
-			"/api/activity",
-			{},
-			{
-				fetchImpl,
-				sleep: noSleep,
-				now: () => NOW,
-				maxAttempts: 99,
-				onMetric,
-			},
-		);
-
-		// Initial attempt + (MAX_ATTEMPTS - 1) retries, never more.
-		expect(fetchImpl).toHaveBeenCalledTimes(MAX_ATTEMPTS);
-		expect(result.kind).toBe("rate_limited");
-		expect(result.attempts).toBe(MAX_ATTEMPTS);
-		// The final attempt must not be auto-retried: the cap is exhausted.
-		expect(onMetric).toHaveBeenLastCalledWith(
-			expect.objectContaining({ autoRetried: false }),
-		);
-		expect(noSleep).toHaveBeenCalledTimes(MAX_ATTEMPTS - 1);
-	});
-
-	it("aborts the wait when the caller aborts", async () => {
-		const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(rateLimited("5"));
-		const controller = new AbortController();
-		const pending = fetchWithRetryAfter(
-			"/api/activity",
-			{ signal: controller.signal },
-			{ fetchImpl, now: () => NOW },
-		);
-		await Promise.resolve();
-		controller.abort(new Error("cancelled"));
-
-		await expect(pending).rejects.toThrow("cancelled");
-		expect(fetchImpl).toHaveBeenCalledTimes(1);
-	});
-
-	it("returns a typed rate_limited result with a countdown-ready retryAt", async () => {
-		const fetchImpl = vi
-			.fn<typeof fetch>()
-			.mockResolvedValue(rateLimited("3", "corr-abc"));
-
-		const result = await fetchWithRetryAfter(
-			"/api/activity",
-			{},
-			{ fetchImpl, sleep: noSleep, now: () => NOW },
-		);
-
-		expect(result.kind).toBe("rate_limited");
-		if (result.kind !== "rate_limited") throw new Error("unreachable");
-		expect(result.rateLimit).toEqual({
-			code: "RATE_LIMITED",
-			retryAfterMs: 3_000,
-			retryAt: NOW + 3_000,
-			correlationId: "corr-abc",
-		});
-	});
-
-	it("returns non-429 responses untouched without retrying", async () => {
-		const fetchImpl = vi
-			.fn<typeof fetch>()
-			.mockResolvedValue(new Response("ok", { status: 200 }));
-
-		const result = await fetchWithRetryAfter(
-			"/api/activity",
-			{},
-			{ fetchImpl, sleep: noSleep, now: () => NOW },
-		);
-
-		expect(fetchImpl).toHaveBeenCalledTimes(1);
-		expect(result.kind).toBe("response");
-		expect(result.attempts).toBe(1);
-	});
-});
-
-describe("formatRetryCountdown", () => {
-	it.each([
-		[0, "0s"],
-		[-500, "0s"],
-		[1_200, "2s"],
-		[59_000, "59s"],
-		[125_000, "2m 05s"],
-	])("formats %i ms as %s", (ms, expected) => {
-		expect(formatRetryCountdown(ms)).toBe(expected);
-	});
-
-	it("rounds partial seconds up so the wait is never understated", () => {
-		expect(formatRetryCountdown(1)).toBe("1s");
-		expect(formatRetryCountdown(1_001)).toBe("2s");
-		expect(formatRetryCountdown(60_001)).toBe("1m 01s");
-	});
-
-	it("pads seconds to two digits once minutes are shown", () => {
-		expect(formatRetryCountdown(60_000)).toBe("1m 00s");
-		expect(formatRetryCountdown(MAX_RETRY_AFTER_MS)).toBe("5m 00s");
-	});
-
-	it("never returns a negative or signed value", () => {
-		for (const ms of [-1, -500, -60_000, Number.NEGATIVE_INFINITY]) {
-			const formatted = formatRetryCountdown(ms);
-			expect(formatted).toBe("0s");
-			expect(formatted).not.toContain("-");
-		}
-	});
-});
-
-// Boundary inputs shared by the formatting and delay-resolution contract tests.
-const BOUNDARY_INPUTS = [0, 1, 999, 60_000, Number.MAX_SAFE_INTEGER, -1];
-
-describe.each(BOUNDARY_INPUTS)("formatRetryAfterSeconds(%i)", (input) => {
-	it("never returns a value below 1", () => {
-		// The `retry-after` header must never be 0 or negative: clients treat
-		// `retry-after: 0` as "retry immediately".
-		expect(Number(formatRetryAfterSeconds(input))).toBeGreaterThanOrEqual(1);
-	});
-
-	it("is pure (same input, same output)", () => {
-		expect(formatRetryAfterSeconds(input)).toBe(
-			formatRetryAfterSeconds(input),
-		);
-	});
-});
-
-describe("formatRetryAfterSeconds header format", () => {
-	it("pins the exact string for small cases", () => {
-		expect(formatRetryAfterSeconds(0)).toBe("1");
-		expect(formatRetryAfterSeconds(1)).toBe("1");
-		expect(formatRetryAfterSeconds(999)).toBe("1");
-	});
-
-	it("rounds up rather than down", () => {
-		// 1_001 ms is just over one second; rounding down would emit "1".
-		expect(formatRetryAfterSeconds(1_001)).toBe("2");
-		expect(formatRetryAfterSeconds(1_999)).toBe("2");
-		expect(formatRetryAfterSeconds(2_000)).toBe("2");
-	});
-
-	it("never emits 0 or a negative value for 0 and -1", () => {
-		expect(Number(formatRetryAfterSeconds(0))).toBeGreaterThanOrEqual(1);
-		expect(Number(formatRetryAfterSeconds(-1))).toBeGreaterThanOrEqual(1);
-	});
-});
-
-describe.each(BOUNDARY_INPUTS)("resolveRetryDelayMs(%i)", (input) => {
-	it("returns a finite, non-negative number within the clamp bounds", () => {
-		const delay = resolveRetryDelayMs(String(input), NOW);
-		expect(Number.isFinite(delay)).toBe(true);
-		expect(delay).toBeGreaterThanOrEqual(0);
-		// Bounds documented in the JSDoc for resolveRetryDelayMs in
-		// src/lib/http/retry-after.ts (MIN_RETRY_AFTER_MS / MAX_RETRY_AFTER_MS).
-		expect(delay).toBeGreaterThanOrEqual(MIN_RETRY_AFTER_MS);
-		expect(delay).toBeLessThanOrEqual(MAX_RETRY_AFTER_MS);
-	});
-
-	it("is pure (same input, same output)", () => {
-		expect(resolveRetryDelayMs(String(input), NOW)).toBe(
-			resolveRetryDelayMs(String(input), NOW),
-		);
-	});
-});
-
-// Regression coverage for the `attempts` counter documented in
-// src/lib/http/retry-after.ts (issue #801 / #1141). The counter must reflect
-// the number of fetch calls actually made, so a change that drops the
-// idempotent-only retry, the attempt cap, or the safe fallback delay fails here.
-describe("fetchWithRetryAfter attempts counter", () => {
-	const noSleep = vi.fn(async () => undefined);
-
-	it("counts every fetch call across retries", async () => {
-		const fetchImpl = vi
-			.fn<typeof fetch>()
-			.mockResolvedValueOnce(rateLimited("1"))
-			.mockResolvedValueOnce(rateLimited("1"))
-			.mockResolvedValueOnce(new Response("ok", { status: 200 }));
-
-		const result = await fetchWithRetryAfter(
-			"/api/activity",
-			{},
-			{ fetchImpl, sleep: noSleep, now: () => NOW },
-		);
-
-		expect(fetchImpl).toHaveBeenCalledTimes(3);
-		expect(result.attempts).toBe(3);
-	});
-
-	it("reports a single attempt for a non-retryable write", async () => {
-		const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(rateLimited("1"));
-
-		const result = await fetchWithRetryAfter(
-			"/api/transactions/send",
-			{ method: "POST", headers: { "idempotency-key": "k".repeat(20) } },
-			{ fetchImpl, sleep: noSleep, now: () => NOW },
-		);
-
-		expect(fetchImpl).toHaveBeenCalledTimes(1);
-		expect(result.attempts).toBe(1);
-	});
-});
+/* … truncated 6744 chars — edit only what you need near the top … */

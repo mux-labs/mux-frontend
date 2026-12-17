@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import config from "./playwright.config";
-import { assertRealBackendConfigured } from "./playwright.real-backend.config";
+import {
+	assertRealBackendConfigured,
+	assertRealBackendCredentials,
+} from "./playwright.real-backend.config";
 
 /**
  * Regression tests for the `defineConfig` export in `playwright.config.ts`.
@@ -55,6 +58,35 @@ describe("playwright.real-backend.config assertRealBackendConfigured", () => {
 				delete process.env.NEXT_PUBLIC_API_URL;
 			} else {
 				process.env.NEXT_PUBLIC_API_URL = previous;
+			}
+		}
+	});
+});
+
+describe("playwright.real-backend.config assertRealBackendCredentials", () => {
+	it("keeps the zero-argument signature", () => {
+		expect(assertRealBackendCredentials.length).toBe(0);
+	});
+
+	it("throws the guard error when credentials are missing", () => {
+		const previousEmail = process.env.E2E_TEST_EMAIL;
+		const previousPassword = process.env.E2E_TEST_PASSWORD;
+		delete process.env.E2E_TEST_EMAIL;
+		delete process.env.E2E_TEST_PASSWORD;
+		try {
+			expect(() => assertRealBackendCredentials()).toThrow(
+				/credentials/i,
+			);
+		} finally {
+			if (previousEmail === undefined) {
+				delete process.env.E2E_TEST_EMAIL;
+			} else {
+				process.env.E2E_TEST_EMAIL = previousEmail;
+			}
+			if (previousPassword === undefined) {
+				delete process.env.E2E_TEST_PASSWORD;
+			} else {
+				process.env.E2E_TEST_PASSWORD = previousPassword;
 			}
 		}
 	});

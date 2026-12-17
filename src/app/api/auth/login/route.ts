@@ -16,7 +16,7 @@ const loginSchema = z.object({
 	password: z.string().min(1),
 });
 
-type AuthResult = { token: string; maxAge: number };
+export type AuthResult = { token: string; maxAge: number };
 
 /**
  * Resolve the session lifetime (in seconds) from an upstream auth payload.
@@ -35,7 +35,7 @@ export function parseMaxAge(payload: Record<string, unknown>): number {
 	return DEFAULT_SESSION_MAX_AGE_SECONDS;
 }
 
-async function authenticate(
+export async function authenticate(
 	email: string,
 	password: string,
 ): Promise<AuthResult | null> {

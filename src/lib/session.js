@@ -70,6 +70,20 @@ function setItem(key, value) {
 	return value;
 }
 
+/**
+ * Removes a raw value from the session storage backend.
+ *
+ * @param {string} key
+ * @returns {null} always null; no-op for an empty/unauthorized key
+ */
+function removeItem(key) {
+	if (typeof key !== "string" || key.length === 0) {
+		return null;
+	}
+	getStorage().removeItem(key);
+	return null;
+}
+
 function parseSession(raw) {
 	try {
 		return JSON.parse(raw);
@@ -167,6 +181,7 @@ module.exports = {
 	getStorage,
 	getItem,
 	setItem,
+	removeItem,
 	loadSession,
 	saveSession,
 	clearSession,

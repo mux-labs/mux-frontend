@@ -1,4 +1,4 @@
-import { createSession, getItem, getStorage, setItem } from './session';
+import { createSession, getItem, getStorage, removeItem, setItem } from './session';
 
 describe('createSession', () => {
   const tokenBlock = {
@@ -115,5 +115,22 @@ describe('setItem', () => {
   it('returns the current guard result for an empty or unauthorized input', () => {
     expect(setItem('', 'value')).toBeUndefined();
     expect(setItem('missing-key', 'value')).toBeUndefined();
+  });
+});
+
+describe('removeItem', () => {
+  beforeEach(() => {
+    sessionStorage.clear();
+    localStorage.clear();
+    jest.restoreAllMocks();
+  });
+
+  it('is declared with a single-argument signature', () => {
+    expect(removeItem.length).toBe(1);
+  });
+
+  it('returns the current guard result for an empty or unauthorized input', () => {
+    expect(removeItem('')).toBeUndefined();
+    expect(removeItem('missing-key')).toBeUndefined();
   });
 });

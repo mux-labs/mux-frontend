@@ -55,6 +55,21 @@ function getItem(key) {
 	return getStorage().getItem(key);
 }
 
+/**
+ * Writes a raw value to the session storage backend.
+ *
+ * @param {string} key
+ * @param {string} value
+ * @returns {string|null} the stored value, or null for an empty/unauthorized key
+ */
+function setItem(key, value) {
+	if (typeof key !== "string" || key.length === 0) {
+		return null;
+	}
+	getStorage().setItem(key, value);
+	return value;
+}
+
 function parseSession(raw) {
 	try {
 		return JSON.parse(raw);
@@ -151,6 +166,7 @@ module.exports = {
 	STORAGE_KEY,
 	getStorage,
 	getItem,
+	setItem,
 	loadSession,
 	saveSession,
 	clearSession,

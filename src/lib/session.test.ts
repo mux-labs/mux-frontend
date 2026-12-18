@@ -1,4 +1,4 @@
-import { createSession } from './session';
+import { createSession, getStorage } from './session';
 
 describe('createSession', () => {
   const tokenBlock = {
@@ -65,5 +65,21 @@ describe('createSession', () => {
         process.env.NEXT_PUBLIC_REFRESH_TOKEN = originalRefresh;
       }
     }
+  });
+});
+
+describe('getStorage', () => {
+  beforeEach(() => {
+    sessionStorage.clear();
+    localStorage.clear();
+    jest.restoreAllMocks();
+  });
+
+  it('is declared with a zero-argument signature', () => {
+    expect(getStorage.length).toBe(0);
+  });
+
+  it('returns the session storage for an empty or unauthorized input', () => {
+    expect(getStorage()).toBe(sessionStorage);
   });
 });

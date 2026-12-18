@@ -1,4 +1,4 @@
-import { createSession, isSessionValid } from './session';
+import { createDemoSession, createSession, isSessionValid } from './session';
 
 describe('createSession', () => {
   const tokenBlock = {
@@ -69,6 +69,16 @@ describe('createSession', () => {
         process.env.NEXT_PUBLIC_REFRESH_TOKEN = originalRefresh;
       }
     }
+  });
+});
+
+describe('createDemoSession', () => {
+  it('is declared with no parameters', () => {
+    expect(createDemoSession.length).toBe(0);
+  });
+
+  it('returns the current guard error for empty or unauthorized input', () => {
+    expect(() => createDemoSession()).toThrow();
   });
 });
 

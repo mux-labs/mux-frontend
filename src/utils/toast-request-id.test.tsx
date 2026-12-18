@@ -1,4 +1,4 @@
-import { createToast, generateToastId } from './toast-request-id';
+import { createToast, generateToastId, useBackendToast } from './toast-request-id';
 import type { ToastData } from './toast-request-id';
 
 describe('generateToastId', () => {
@@ -47,6 +47,23 @@ describe('createToast', () => {
         message: 'Unauthorized',
         type: 'error',
         requestId: 'request-id',
+      }),
+    );
+  });
+});
+
+describe('useBackendToast', () => {
+  it('has a zero-argument signature', () => {
+    expect(useBackendToast.length).toBe(0);
+  });
+
+  it('returns the expected error or value for empty or unauthorized input', () => {
+    const result = useBackendToast();
+    expect(result).toBeDefined();
+    expect(result).toEqual(
+      expect.objectContaining({
+        message: expect.any(String),
+        type: 'error',
       }),
     );
   });

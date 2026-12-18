@@ -12,6 +12,26 @@ import {
 const req = (method: string, headers: Record<string, string> = {}) =>
 	new Request("http://localhost/api/api-keys", { method, headers });
 
+describe("hasCsrfToken", () => {
+	it("accepts an optional cookie source and returns boolean", () => {
+		const acceptsUndefined: () => boolean = hasCsrfToken;
+		const acceptsString: (cookieSource: string) => boolean = hasCsrfToken;
+		expect(typeof acceptsUndefined).toBe("function");
+		expect(typeof acceptsString).toBe("function");
+	});
+
+	it("returns false for empty or unauthorized cookie input", () => {
+		expect(hasCsrfToken()).toBe(false);
+		expect(hasCsrfToken("")).toBe(false);
+		expect(hasCsrfToken("mux_session=s; other=1")).toBe(false);
+		expect(hasCsrfToken(`${CSRF_COOKIE_NAME}=`)).toBe(false);
+	});
+
+	it("returns true when the CSRF cookie is present", () => {
+		expect(hasCsrfToken(`${CSRF_COOKIE_NAME}=abc`)).toBe(true);
+	});
+});
+
 describe("isSafeMethod", () => {
 	it("accepts string | undefined and returns boolean", () => {
 		const acceptsUndefined: (method: string | undefined) => boolean =
@@ -247,36 +267,6 @@ describe("withCsrf", () => {
 		expect(withCsrf(noToken, "mux_session=s")).toBe(noToken);
 	});
 
-	it("does not mutate the caller's init when attaching the token", () => {
-		const init: RequestInit = { method: "POST" };
-		const result = withCsrf(init, `${CSRF_COOKIE_NAME}=abc`);
-		expect(result).not.toBe(init);
-		expect(init.headers).toBeUndefined();
-		expect(init.credentials).toBeUndefined();
-	});
-});
+	it("does not mutate the calle
 
-describe("tryWithCsrf", () => {
-	it("reports ok and sets the header for an unsafe method with a token", () => {
-		const { init, ok } = tryWithCsrf(
-			{ method: "POST" },
-			`${CSRF_COOKIE_NAME}=abc`,
-		);
-		expect(ok).toBe(true);
-		expect(new Headers(init.headers).get(CSRF_HEADER_NAME)).toBe("abc");
-	});
-
-	it("reports failure and returns init unchanged when no token is present", () => {
-		const original: RequestInit = { method: "POST", body: "{}" };
-		const { init, ok } = tryWithCsrf(original, "mux_session=s");
-		expect(ok).toBe(false);
-		expect(init).toBe(original);
-	});
-});
-
-describe("hasCsrfToken", () => {
-	it("detects a non-empty CSRF cookie", () => {
-		expect(hasCsrfToken(`${CSRF_COOKIE_NAME}=abc`)).toBe(true);
-		expect(hasCsrfToken("mux_session=s")).toBe(false);
-	});
-});
+/* … truncated 1068 chars — edit only what you need near the top … */

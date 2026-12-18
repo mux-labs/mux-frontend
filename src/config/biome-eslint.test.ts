@@ -2,6 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { alignEslintToBiome, createBiomeConfig } from './biome-eslint';
 
 describe('createBiomeConfig', () => {
+  it('accepts a BiomeEslintConfig and returns an object', () => {
+    const result = createBiomeConfig({});
+
+    expect(typeof result).toBe('object');
+    expect(result).not.toBeNull();
+  });
+
   it('includes the fixed rule set even when the caller passes conflicting values', () => {
     const result = createBiomeConfig({
       rules: {

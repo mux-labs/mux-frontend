@@ -182,6 +182,7 @@ module.exports = {
 	baseAttributes,
 	buildSessionCookie,
 	buildClearSessionCookie,
+	readAttribute,
 	parseSessionCookie,
 	validateSessionCookie,
 };

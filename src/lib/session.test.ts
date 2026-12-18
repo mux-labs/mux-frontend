@@ -1,4 +1,4 @@
-import { createSession, getStorage } from './session';
+import { createSession, getItem, getStorage } from './session';
 
 describe('createSession', () => {
   const tokenBlock = {
@@ -81,5 +81,22 @@ describe('getStorage', () => {
 
   it('returns the session storage for an empty or unauthorized input', () => {
     expect(getStorage()).toBe(sessionStorage);
+  });
+});
+
+describe('getItem', () => {
+  beforeEach(() => {
+    sessionStorage.clear();
+    localStorage.clear();
+    jest.restoreAllMocks();
+  });
+
+  it('is declared with a single-argument signature', () => {
+    expect(getItem.length).toBe(1);
+  });
+
+  it('returns null for an empty or unauthorized input', () => {
+    expect(getItem('')).toBeNull();
+    expect(getItem('missing-key')).toBeNull();
   });
 });

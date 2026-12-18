@@ -42,6 +42,19 @@ function getStorage() {
 	};
 }
 
+/**
+ * Reads a raw value from the session storage backend.
+ *
+ * @param {string} key
+ * @returns {string|null}
+ */
+function getItem(key) {
+	if (typeof key !== "string" || key.length === 0) {
+		return null;
+	}
+	return getStorage().getItem(key);
+}
+
 function parseSession(raw) {
 	try {
 		return JSON.parse(raw);
@@ -137,6 +150,7 @@ function createExpiredDemoSession() {
 module.exports = {
 	STORAGE_KEY,
 	getStorage,
+	getItem,
 	loadSession,
 	saveSession,
 	clearSession,

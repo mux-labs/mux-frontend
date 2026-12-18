@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	MAX_NICKNAME_LENGTH,
+	isValidNickname,
 	normalizeNickname,
 	sanitizeNickname,
 } from "./sanitize-nickname";
@@ -53,5 +54,20 @@ describe("sanitizeNickname", () => {
 
 	it("returns the current guard value for unauthorized input", () => {
 		expect(sanitizeNickname("   ")).toBe("");
+	});
+});
+
+describe("isValidNickname", () => {
+	it("holds the signature: accepts a string and returns a boolean", () => {
+		const result: boolean = isValidNickname("alice");
+		expect(typeof result).toBe("boolean");
+	});
+
+	it("returns the current guard value for empty input", () => {
+		expect(isValidNickname("")).toBe(false);
+	});
+
+	it("returns the current guard value for unauthorized input", () => {
+		expect(isValidNickname("   ")).toBe(false);
 	});
 });

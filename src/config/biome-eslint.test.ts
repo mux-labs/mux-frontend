@@ -57,6 +57,22 @@ describe('createBiomeConfig', () => {
 });
 
 describe('alignEslintToBiome', () => {
+  it('has the expected signature: one Record<string, unknown> arg returning Record<string, unknown>', () => {
+    const fn: (eslintConfig: Record<string, unknown>) => Record<string, unknown> =
+      alignEslintToBiome;
+
+    expect(typeof fn).toBe('function');
+    expect(fn.length).toBe(1);
+  });
+
+  it('returns a Record<string, unknown> for an empty input', () => {
+    const result = alignEslintToBiome({});
+
+    expect(typeof result).toBe('object');
+    expect(result).not.toBeNull();
+    expect(Array.isArray(result)).toBe(false);
+  });
+
   it('adds every missing ruleMap key as "error"', () => {
     const aligned = alignEslintToBiome({ rules: {} }) as {
       rules: Record<string, string>;

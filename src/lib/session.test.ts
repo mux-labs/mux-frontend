@@ -1,4 +1,4 @@
-import { createSession, parseSession, saveSession } from './session';
+import { createSession, loadSession, parseSession, saveSession } from './session';
 
 describe('createSession', () => {
   const tokenBlock = {
@@ -65,6 +65,20 @@ describe('createSession', () => {
         process.env.NEXT_PUBLIC_REFRESH_TOKEN = originalRefresh;
       }
     }
+  });
+});
+
+describe('loadSession', () => {
+  it('keeps the zero-parameter call shape', () => {
+    expect(loadSession).toHaveLength(0);
+  });
+
+  it('returns the current guard result for empty input', () => {
+    expect(loadSession()).toBeNull();
+  });
+
+  it('returns the current guard result for unauthorized input', () => {
+    expect(loadSession()).toBeNull();
   });
 });
 

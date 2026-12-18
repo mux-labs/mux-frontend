@@ -12,6 +12,10 @@ describe('createSession', () => {
     jest.restoreAllMocks();
   });
 
+  it('is declared with a single tokens parameter', () => {
+    expect(createSession.length).toBe(1);
+  });
+
   it('builds a persisted session record from the token block', () => {
     const session = createSession(tokenBlock);
 

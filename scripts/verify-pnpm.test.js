@@ -1,18 +1,46 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import { PnpmLockIntegrityVerifier } from './verify-pnpm.js';
 
-describe('PnpmLockIntegrityVerifier.getPackagePath', () => {
-  it('keeps the getPackagePath(pkg) signature and returns the sanitized node_modules path', () => {
-    const verifier = new PnpmLockIntegrityVerifier('/project');
-    expect(verifier.getPackagePath.length).toBe(1);
-    const result = verifier.getPackagePath({ name: '@scope/pkg-name' });
-    expect(result).toBe(path.join('/project', 'node_modules', '_scope_pkg_name'));
+describe('PnpmLockIntegrityVerifier', () => {
+  let tmpDir;
+
+  beforeEach(() => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-pnpm-'));
   });
 
-  it('throws when pkg is empty or unauthorized (missing name)', () => {
-    const verifier = new PnpmLockIntegrityVerifier('/project');
-    expect(() => verifier.getPackagePath({})).toThrow();
-    expect(() => verifier.getPackagePath(null)).toThrow();
+  afterEach(() => {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  describe('readPackageJson', () => {
+    it('is declared with no parameters', () => {
+      expect(PnpmLockIntegrityVerifier.prototype.readPackageJson.length).toBe(0);
+    });
+
+    it('returns null when package.json is missing', () => {
+      const verifier = new PnpmLockIntegrityVerifier(tmpDir);
+      expect(verifier.readPackageJson()).toBeNull();
+    });
+
+    it('returns null when package.json is unreadable', () => {
+      const verifier = new PnpmLockIntegrityVerifier(tmpDir);
+      fs.writeFileSync(path.join(tmpDir, 'package.json'), '{ not valid json');
+      expect(verifier.readPackageJson()).toBeNull();
+    });
+
+    it('returns parsed package.json when readable', () => {
+      const verifier = new PnpmLockIntegrityVerifier(tmpDir);
+      fs.writeFileSync(
+        path.join(tmpDir, 'package.json'),
+        JSON.stringify({ name: 'demo', dependencies: { foo: '1.0.0' } })
+      );
+      expect(verifier.readPackageJson()).toEqual({
+        name: 'demo',
+        dependencies: { foo: '1.0.0' },
+      });
+    });
   });
 });

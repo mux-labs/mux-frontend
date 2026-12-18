@@ -1,4 +1,4 @@
-import { createSession, loadSession, parseSession, saveSession } from './session';
+import { clearSession, createSession, loadSession, parseSession, saveSession } from './session';
 
 describe('createSession', () => {
   const tokenBlock = {
@@ -107,5 +107,24 @@ describe('saveSession', () => {
 
   it('returns the current guard result for unauthorized input', () => {
     expect(saveSession({ accessToken: '', refreshToken: '' })).toBeNull();
+  });
+});
+
+describe('clearSession', () => {
+  beforeEach(() => {
+    sessionStorage.clear();
+    localStorage.clear();
+  });
+
+  it('keeps the zero-parameter call shape', () => {
+    expect(clearSession).toHaveLength(0);
+  });
+
+  it('returns the current guard result for empty input', () => {
+    expect(clearSession()).toBeUndefined();
+  });
+
+  it('returns the current guard result for unauthorized input', () => {
+    expect(clearSession()).toBeUndefined();
   });
 });

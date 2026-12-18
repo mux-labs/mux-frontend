@@ -1,16 +1,25 @@
 import { describe, it, expect } from 'vitest';
-import { parseLockFile } from './verify-pnpm.js';
+import { PnpmLockIntegrityVerifier } from './verify-pnpm.js';
 
-describe('parseLockFile', () => {
-  it('has the expected single-parameter signature', () => {
-    expect(parseLockFile.length).toBe(1);
+describe('PnpmLockIntegrityVerifier.checkDependencyConsistency', () => {
+  it('keeps the (packages, packageJson) signature', () => {
+    const verifier = new PnpmLockIntegrityVerifier();
+    expect(typeof verifier.checkDependencyConsistency).toBe('function');
+    expect(verifier.checkDependencyConsistency.length).toBe(2);
   });
 
-  it('returns the current guard error for empty input', () => {
-    expect(() => parseLockFile('')).toThrow();
+  it('returns an empty array for an empty or unauthorized input', () => {
+    const verifier = new PnpmLockIntegrityVerifier();
+    expect(verifier.checkDependencyConsistency([], null)).toEqual([]);
+    expect(verifier.checkDependencyConsistency([], undefined)).toEqual([]);
   });
 
-  it('returns the current guard error for unauthorized input', () => {
-    expect(() => parseLockFile('unauthorized')).toThrow();
+  it('reports dependencies missing from the lock file', () => {
+    const verifier = new PnpmLockIntegrityVerifier();
+    const warnings = verifier.checkDependencyConsistency(
+      [{ name: 'present', version: '1.0.0' }],
+      { dependencies: { present: '^1.0.0', missing: '^1.0.0' } }
+    );
+    expect(warnings).toEqual(['Dependency missing missing from lock file']);
   });
 });

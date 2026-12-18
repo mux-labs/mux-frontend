@@ -1,0 +1,28 @@
+import { describe, expect, it } from "vitest";
+import { MAX_NICKNAME_LENGTH, normalizeNickname } from "./sanitize-nickname";
+
+describe("normalizeNickname", () => {
+	it("strips control characters and trims surrounding whitespace", () => {
+		expect(normalizeNickname("  \u0000al\u001Fice\u007F  ")).toBe("alice");
+	});
+
+	it("HTML-escapes & < > \" '", () => {
+		expect(normalizeNickname("a&b<c>d\"e'f")).toBe(
+			"a&amp;b&lt;c&gt;d&quot;e&#39;f",
+		);
+	});
+
+	it("enforces MAX_NICKNAME_LENGTH on the escaped result", () => {
+		const input = "&".repeat(MAX_NICKNAME_LENGTH);
+		const result = normalizeNickname(input);
+		expect(result.length).toBe(MAX_NICKNAME_LENGTH);
+		expect(result).toBe("&amp;".repeat(MAX_NICKNAME_LENGTH / 5).slice(0, MAX_NICKNAME_LENGTH));
+	});
+
+	it("caps post-escaping so the escaped value never exceeds the limit", () => {
+		const input = "<".repeat(MAX_NICKNAME_LENGTH);
+		const result = normalizeNickname(input);
+		expect(result.length).toBeLessThanOrEqual(MAX_NICKNAME_LENGTH);
+		expect(result).toBe("&lt;".repeat(MAX_NICKNAME_LENGTH / 4).slice(0, MAX_NICKNAME_LENGTH));
+	});
+});

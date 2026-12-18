@@ -1,42 +1,41 @@
-# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+# Dependencies
+node_modules/
 
-# dependencies
-/node_modules
-/package-lock.json
-/.pnp
-.pnp.*
-.yarn/*
-!.yarn/patches
-!.yarn/plugins
-!.yarn/releases
-!.yarn/versions
+# Build output. Tailwind skips git-ignored paths during source detection,
+# so these must stay listed for a deterministic CSS build
+# (see docs/deterministic-css-build.md).
+build/
+dist/
+.next/
+out/
+coverage/
+storybook-static/
+playwright-report/
+test-results/
 
-# testing
-/coverage
+# Environment
+.env
+.env.local
+.env.*.local
 
-# next.js
-/.next/
-/out/
-
-# production
-/build
-
-# misc
-.DS_Store
-*.pem
-
-# debug
+# Logs
+*.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
-.pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
-.env*
+# Editor / OS
+.DS_Store
+.idea/
+.vscode/
 
-# vercel
-.vercel
+# Mux local commit message file.
+# `.git_msg` is OPTIONAL. It is a local, developer-specific scratch file used to
+# draft a commit message before running `git commit`; it is never required by the
+# build, CI, or any tooling. If you do not use it, simply ignore this entry.
+# Format (when used): plain UTF-8 text, first line = commit subject, blank line,
+# then the body. Do not commit it and do not put secrets or tokens in it.
+.git_msg
 
-# typescript
-*.tsbuildinfo
-next-env.d.ts
+# pnpm content-addressable store (never commit)
+.pnpm-store/

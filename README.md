@@ -1,72 +1,67 @@
-# Mux Dashboard
+# Mux Frontend
 
-The developer console for **Mux Protocol** — manage API keys, track wallet creation, and monitor account activity on Stellar.
+Mux Protocol provides invisible wallets and account abstraction on Stellar/Soroban.
+This repository (`mux-frontend`) contains the web client.
 
-Mux Dashboard is the interface for developers building on Mux. It provides visibility into the **Invisible Wallet system** while abstracting away all blockchain complexity.
-
----
-
-## Overview
-
-Mux Dashboard allows developers to:
-
-* **Create and manage API keys** for SDK access
-* **Track Stellar account creation** on Testnet and Mainnet
-* **Monitor wallet activity** and balances
-* **View usage metrics** such as transaction counts and account status
-* **Configure basic project-level settings**
-
-End users do not interact with this dashboard — it is purely for developers integrating Mux into their applications.
-
----
-
-## Core Principles
-
-* **Developer-first UX**: designed for fast onboarding and management
-* **Invisible Wallet visibility**: see accounts and activity without exposing keys or blockchain jargon
-* **Safe and clear**: all actions are explicit; sensitive operations are handled by the backend
-
----
-
-## Key Features
-
-* **API Key Management**: generate, rotate, and revoke keys
-* **Wallet/Account Tracking**: monitor accounts created via the SDK
-* **Activity Metrics**: view transaction volumes and status
-* **Network Switching**: testnet vs mainnet tracking
-* **Usage Monitoring**: see platform-sponsored actions and account health
-
----
-
-## Getting Started
-
-### Prerequisites
-
-* Node.js >= 18
-* Access to Mux Backend API
-
-### Installation
+## Getting started
 
 ```bash
-git clone https://github.com/muxlabs/mux-frontend.git
-cd mux-frontend
-pnpm install
-pnpm run dev
+npm install
+npm run dev
 ```
 
----
+## Security
 
-## Design Philosophy
+See [`docs/security-ux-guards.md`](docs/security-ux-guards.md) for the security and UX guardrails that apply to this frontend.
 
-* The dashboard is **developer-focused**, not end-user focused
-* **Backend handles wallets and transactions**; the dashboard is a monitoring and management tool
-* Makes it simple to **observe, control, and integrate** Mux-powered wallets
+### Content Security Policy: `connect-src` API allowlist
 
----
+The frontend ships a strict Content Security Policy. The `connect-src` directive is
+**fail-closed**: it only permits the API/RPC origins that are explicitly allowlisted,
+and it never falls back to a wildcard (`*`) or a broad scheme source (e.g. `https:`).
 
-## Roadmap
+- The allowlist is derived from a single, typed, explicit source of truth rather than
+  inline string literals scattered across the config.
+- Origins are environment-driven with safe defaults, so unset or unknown origins are
+  **not** silently permitted.
+- Adding a new backend, RPC, or Horizon endpoint requires adding its origin to the
+  allowlist; anything not listed is blocked by the browser.
 
-* Per-key usage analytics
-* Webhooks and notifications for SDK events
-* Team access management
-* Audit logs for all wallet and API activity
+When you introduce a new external API dependency, update the `connect-src` allowlist
+in the CSP configuration and document the origin here so reviewers can verify it.
+
+## Testing
+
+End-to-end tests live in [`tests/e2e/`](tests/e2e/).
+
+## Handsoff notes
+
+<!-- handsoff-issue-1146 -->
+- #1146: Add a regression test for ActivityPage in src/app/dashboard/activity/page.tsx
+
+<!-- handsoff-issue-1147 -->
+- #1147: Add a regression test for parseConnectSrcOrigins in next.config.csp.ts
+
+<!-- handsoff-issue-1148 -->
+- #1148: Add a regression test for resolveConnectSrcOrigins in next.config.csp.ts
+
+<!-- handsoff-issue-1150 -->
+- #1150: Add a regression test for getConnectSrcAllowlist in next.config.csp.ts
+
+<!-- handsoff-issue-1152 -->
+- #1152: Add a regression test for Set in next.config.ts
+
+<!-- handsoff-issue-1154 -->
+- #1154: Add a regression test for resolveConnectSrcOrigins in next.config.ts
+
+<!-- handsoff-issue-1155 -->
+- #1155: Add a regression test for buildConnectSrcDirective in next.config.ts
+
+<!-- handsoff-issue-1158 -->
+- #1158: Add a regression test for headers in next.config.ts
+
+<!-- handsoff-issue-1294 -->
+- #1294: Hold isCsrfSafe in src/lib/http/credentials.ts to its documented behavior
+
+<!-- handsoff-issue-1280 -->
+- #1280: Hold assertRealBackendCredentials in playwright.real-backend.config.ts to its documented behavior

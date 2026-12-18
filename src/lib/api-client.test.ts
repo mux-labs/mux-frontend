@@ -39,4 +39,19 @@ describe("resolveConfiguredNetwork", () => {
 		const result = resolveConfiguredNetwork();
 		expect(typeof result.status).toBe("number");
 	});
+
+	it("holds the zero-argument signature and the empty-input guard", () => {
+		// Signature guard: resolveConfiguredNetwork must be callable with no
+		// arguments. If a required parameter is added, this call fails to
+		// type-check and the test suite breaks.
+		const fn: () => { network: "testnet" | "mainnet" | undefined; status: number } =
+			resolveConfiguredNetwork;
+		expect(fn.length).toBe(0);
+
+		// Guard: with no env var configured, the current body must return an
+		// undefined network and a 200 status rather than throwing or defaulting.
+		delete process.env.NEXT_PUBLIC_STELLAR_NETWORK;
+		const result = resolveConfiguredNetwork();
+		expect(result).toEqual({ network: undefined, status: 200 });
+	});
 });

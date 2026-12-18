@@ -25,4 +25,14 @@ describe("normalizeNickname", () => {
 		expect(result.length).toBeLessThanOrEqual(MAX_NICKNAME_LENGTH);
 		expect(result).toBe("&lt;".repeat(MAX_NICKNAME_LENGTH / 4).slice(0, MAX_NICKNAME_LENGTH));
 	});
+
+	it("holds the signature: accepts a string and returns a string", () => {
+		const result: string = normalizeNickname("alice");
+		expect(typeof result).toBe("string");
+	});
+
+	it("returns an empty string for empty or whitespace-only input", () => {
+		expect(normalizeNickname("")).toBe("");
+		expect(normalizeNickname("   ")).toBe("");
+	});
 });

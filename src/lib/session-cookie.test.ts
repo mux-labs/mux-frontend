@@ -1,4 +1,4 @@
-import { baseAttributes, buildClearSessionCookie, readAttribute } from './session-cookie';
+import { baseAttributes, buildClearSessionCookie, parseSessionCookie, readAttribute } from './session-cookie';
 
 describe('baseAttributes', () => {
   it('has the expected signature', () => {
@@ -27,6 +27,17 @@ describe('buildClearSessionCookie', () => {
         maxAge: 0,
       },
     });
+  });
+});
+
+describe('parseSessionCookie', () => {
+  it('has the expected signature', () => {
+    expect(parseSessionCookie.length).toBe(1);
+  });
+
+  it('returns the expected value for an empty or unauthorized input', () => {
+    expect(parseSessionCookie('')).toBeUndefined();
+    expect(parseSessionCookie('other=value')).toBeUndefined();
   });
 });
 

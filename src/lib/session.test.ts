@@ -1,4 +1,4 @@
-import { createSession } from './session';
+import { createSession, isSessionValid } from './session';
 
 describe('createSession', () => {
   const tokenBlock = {
@@ -65,5 +65,21 @@ describe('createSession', () => {
         process.env.NEXT_PUBLIC_REFRESH_TOKEN = originalRefresh;
       }
     }
+  });
+});
+
+describe('isSessionValid', () => {
+  it('is declared with a single session parameter', () => {
+    expect(isSessionValid.length).toBe(1);
+  });
+
+  it('returns false for an empty session', () => {
+    expect(isSessionValid(undefined)).toBe(false);
+    expect(isSessionValid(null)).toBe(false);
+  });
+
+  it('returns false for an unauthorized session', () => {
+    expect(isSessionValid({})).toBe(false);
+    expect(isSessionValid({ accessToken: '' })).toBe(false);
   });
 });

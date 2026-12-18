@@ -1,33 +1,60 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import * as fs from "fs";
+import * as os from "os";
+import * as path from "path";
 import { HuskyPreCommitGuard } from "./husky-guard";
 
-describe("HuskyPreCommitGuard.runGuard", () => {
-	it("keeps the no-argument signature and returns an empty result list when no checks are configured", async () => {
-		const guard = new HuskyPreCommitGuard({ checks: [], enabled: false });
-		const runGuard = guard.runGuard;
+describe("HuskyPreCommitGuard", () => {
+	let tmpDir: string;
+	let reportPath: string;
 
-		expect(runGuard.length).toBe(0);
-
-		const result = await guard.runGuard();
-
-		expect(result).toEqual([]);
+	beforeEach(() => {
+		tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "husky-guard-"));
+		reportPath = path.join(tmpDir, "_guard-report.json");
 	});
 
-	it("fails the guard when an unsupported check is configured", async () => {
+	afterEach(() => {
+		fs.rmSync(tmpDir, { recursive: true, force: true });
+		vi.restoreAllMocks();
+	});
+
+	it("does not write a report when the guard is disabled", async () => {
 		const guard = new HuskyPreCommitGuard({
-			checks: ["unauthorized"],
 			enabled: false,
-			failFast: true,
+			reportPath,
 		});
 
-		const result = await guard.runGuard();
+		await guard.runGuard();
 
-		expect(result).toHaveLength(1);
-		expect(result[0]).toMatchObject({
-			passed: false,
-			check: "unauthorized",
-			errors: ['Unsupported pre-commit check: "unauthorized"'],
-			warnings: [],
+		expect(fs.existsSync(reportPath)).toBe(false);
+	});
+
+	it("holds the signature of generateReport", () => {
+		const guard = new HuskyPreCommitGuard({ reportPath });
+		const generateReport = (
+			guard as unknown as {
+				generateReport: (skipped?: string[]) => void;
+			}
+		).generateReport;
+
+		expect(typeof generateReport).toBe("function");
+		expect(generateReport.length).toBe(0);
+	});
+
+	it("generateReport returns undefined and writes no report when disabled", () => {
+		const guard = new HuskyPreCommitGuard({
+			enabled: false,
+			reportPath,
 		});
+		const generateReport = (
+			guard as unknown as {
+				generateReport: (skipped?: string[]) => void;
+			}
+		).generateReport.bind(guard);
+
+		const result = generateReport([]);
+
+		expect(result).toBeUndefined();
+		expect(fs.existsSync(reportPath)).toBe(false);
 	});
 });

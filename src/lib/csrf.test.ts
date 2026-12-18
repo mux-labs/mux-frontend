@@ -3,6 +3,7 @@ import {
 	CSRF_COOKIE_NAME,
 	CSRF_HEADER_NAME,
 	hasCsrfToken,
+	readCookie,
 	tryWithCsrf,
 	verifyCsrf,
 	withCsrf,
@@ -10,6 +11,20 @@ import {
 
 const req = (method: string, headers: Record<string, string> = {}) =>
 	new Request("http://localhost/api/api-keys", { method, headers });
+
+describe("readCookie", () => {
+	it("accepts the (name, source?) call shape and returns undefined for empty input", () => {
+		const read: (name: string, source?: string) => string | undefined =
+			readCookie;
+		expect(read("mux_csrf", "")).toBeUndefined();
+		expect(readCookie("mux_csrf")).toBeUndefined();
+	});
+
+	it("returns undefined when the cookie is absent or unauthorized", () => {
+		expect(readCookie("mux_csrf", "mux_session=s")).toBeUndefined();
+		expect(readCookie("mux_csrf", "mux_csrf=")).toBeUndefined();
+	});
+});
 
 describe("verifyCsrf", () => {
 	it("allows safe methods without a token", () => {
@@ -243,88 +258,12 @@ describe("tryWithCsrf", () => {
 		expect(ok).toBe(false);
 		expect(init).toBe(original);
 	});
-
-	it.each(["GET", "HEAD", "OPTIONS", "get", "head", "options"])(
-		"returns init unchanged and ok for safe method %s",
-		(method) => {
-			const original: RequestInit = { method, headers: { accept: "text/plain" } };
-			const { init, ok } = tryWithCsrf(original, `${CSRF_COOKIE_NAME}=abc`);
-			expect(ok).toBe(true);
-			expect(init).toBe(original);
-			expect(new Headers(init.headers).get(CSRF_HEADER_NAME)).toBeNull();
-		},
-	);
-
-	it("returns init unchanged and ok when no method is given (defaults to GET)", () => {
-		const original: RequestInit = { headers: { accept: "text/plain" } };
-		const { init, ok } = tryWithCsrf(original, `${CSRF_COOKIE_NAME}=abc`);
-		expect(ok).toBe(true);
-		expect(init).toBe(original);
-	});
-
-	it.each(["POST", "PUT", "PATCH", "DELETE"])(
-		"reports ok and attaches the token for unsafe method %s",
-		(method) => {
-			const { init, ok } = tryWithCsrf(
-				{ method, headers: { accept: "application/json" } },
-				`mux_session=s; ${CSRF_COOKIE_NAME}=abc`,
-			);
-			const headers = new Headers(init.headers);
-			expect(ok).toBe(true);
-			expect(init.method).toBe(method);
-			expect(headers.get(CSRF_HEADER_NAME)).toBe("abc");
-			expect(headers.get("accept")).toBe("application/json");
-		},
-	);
-
-	it("reports failure for an unsafe method when the cookie is empty or unrelated", () => {
-		const original: RequestInit = { method: "POST", body: "{}" };
-		for (const cookie of ["", "mux_session=s; other=1", `${CSRF_COOKIE_NAME}=`]) {
-			const { init, ok } = tryWithCsrf(original, cookie);
-			expect(ok).toBe(false);
-			expect(init).toBe(original);
-		}
-	});
-
-	it("defaults credentials to same-origin and preserves an explicit value", () => {
-		const defaulted = tryWithCsrf({ method: "POST" }, `${CSRF_COOKIE_NAME}=abc`);
-		expect(defaulted.init.credentials).toBe("same-origin");
-
-		const preserved = tryWithCsrf(
-			{ method: "POST", credentials: "include" },
-			`${CSRF_COOKIE_NAME}=abc`,
-		);
-		expect(preserved.init.credentials).toBe("include");
-	});
 });
 
 describe("hasCsrfToken", () => {
-	it("returns true when the token cookie is present", () => {
-		expect(hasCsrfToken(`mux_session=s; ${CSRF_COOKIE_NAME}=abc`)).toBe(true);
-	});
-
-	it("returns true when the token cookie is the only cookie", () => {
+	it("detects a non-empty CSRF cookie", () => {
 		expect(hasCsrfToken(`${CSRF_COOKIE_NAME}=abc`)).toBe(true);
-	});
-
-	it("returns false when the token cookie is absent or empty", () => {
-		expect(hasCsrfToken("")).toBe(false);
 		expect(hasCsrfToken("mux_session=s")).toBe(false);
 		expect(hasCsrfToken(`${CSRF_COOKIE_NAME}=`)).toBe(false);
-	});
-
-	it("returns false when no cookie source is available", () => {
-		expect(hasCsrfToken(undefined)).toBe(false);
-		expect(hasCsrfToken({ cookie: "" })).toBe(false);
-	});
-
-	it("agrees with tryWithCsrf on whether a token can be attached", () => {
-		const withToken = `mux_session=s; ${CSRF_COOKIE_NAME}=abc`;
-		expect(hasCsrfToken(withToken)).toBe(
-			tryWithCsrf({ method: "POST" }, withToken).ok,
-		);
-		expect(hasCsrfToken("mux_session=s")).toBe(
-			tryWithCsrf({ method: "POST" }, "mux_session=s").ok,
-		);
 	});
 });

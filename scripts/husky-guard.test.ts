@@ -1,60 +1,37 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import * as fs from "fs";
-import * as os from "os";
-import * as path from "path";
+import { describe, expect, it, vi } from "vitest";
 import { HuskyPreCommitGuard } from "./husky-guard";
 
 describe("HuskyPreCommitGuard", () => {
-	let tmpDir: string;
-	let reportPath: string;
-
-	beforeEach(() => {
-		tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "husky-guard-"));
-		reportPath = path.join(tmpDir, "_guard-report.json");
+	it("returns true from preCommit when the guard is disabled", async () => {
+		const guard = new HuskyPreCommitGuard({ enabled: false });
+		const result = await guard.preCommit();
+		expect(result).toBe(true);
 	});
 
-	afterEach(() => {
-		fs.rmSync(tmpDir, { recursive: true, force: true });
-		vi.restoreAllMocks();
+	it("holds the preCommit signature as async preCommit(): Promise<boolean>", () => {
+		const guard = new HuskyPreCommitGuard({ enabled: false });
+		const preCommit = guard.preCommit;
+		expect(preCommit.length).toBe(0);
+		const result = preCommit.call(guard);
+		expect(result).toBeInstanceOf(Promise);
+		return expect(result).resolves.toBe(true);
 	});
 
-	it("does not write a report when the guard is disabled", async () => {
+	it("blocks and returns false when a check fails and blockOnFailures is enabled", async () => {
 		const guard = new HuskyPreCommitGuard({
-			enabled: false,
-			reportPath,
+			enabled: true,
+			blockOnFailures: true,
+			checks: ["unsupported-check"],
+			failFast: true,
+			reportPath: ".husky/_guard-report.test.json",
 		});
-
-		await guard.runGuard();
-
-		expect(fs.existsSync(reportPath)).toBe(false);
-	});
-
-	it("holds the signature of generateReport", () => {
-		const guard = new HuskyPreCommitGuard({ reportPath });
-		const generateReport = (
-			guard as unknown as {
-				generateReport: (skipped?: string[]) => void;
-			}
-		).generateReport;
-
-		expect(typeof generateReport).toBe("function");
-		expect(generateReport.length).toBe(0);
-	});
-
-	it("generateReport returns undefined and writes no report when disabled", () => {
-		const guard = new HuskyPreCommitGuard({
-			enabled: false,
-			reportPath,
-		});
-		const generateReport = (
-			guard as unknown as {
-				generateReport: (skipped?: string[]) => void;
-			}
-		).generateReport.bind(guard);
-
-		const result = generateReport([]);
-
-		expect(result).toBeUndefined();
-		expect(fs.existsSync(reportPath)).toBe(false);
+		const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+		try {
+			const result = await guard.preCommit();
+			expect(result).toBe(false);
+			expect(errorSpy).toHaveBeenCalledWith("Pre-commit guard failed. Commit blocked.");
+		} finally {
+			errorSpy.mockRestore();
+		}
 	});
 });

@@ -1,16 +1,18 @@
 import { describe, it, expect } from 'vitest';
-import { parseLockFile } from './verify-pnpm.js';
+import { PnpmLockIntegrityVerifier } from './verify-pnpm.js';
 
-describe('parseLockFile', () => {
-  it('has the expected single-parameter signature', () => {
-    expect(parseLockFile.length).toBe(1);
+describe('PnpmLockIntegrityVerifier.splitNameVersion', () => {
+  const verifier = new PnpmLockIntegrityVerifier();
+
+  it('keeps the splitNameVersion(key) call shape and returns the current value for empty input', () => {
+    expect(verifier.splitNameVersion.length).toBe(1);
+    expect(verifier.splitNameVersion('')).toEqual({ name: '', version: '' });
   });
 
-  it('returns the current guard error for empty input', () => {
-    expect(() => parseLockFile('')).toThrow();
-  });
-
-  it('returns the current guard error for unauthorized input', () => {
-    expect(() => parseLockFile('unauthorized')).toThrow();
+  it('returns the current value for an unauthorized input', () => {
+    expect(verifier.splitNameVersion('unauthorized')).toEqual({
+      name: 'unauthorized',
+      version: '',
+    });
   });
 });

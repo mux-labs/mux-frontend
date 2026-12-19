@@ -3,6 +3,7 @@ import {
 	CSRF_COOKIE_NAME,
 	CSRF_HEADER_NAME,
 	hasCsrfToken,
+	isSafeMethod,
 	readCookie,
 	tryWithCsrf,
 	verifyCsrf,
@@ -24,6 +25,54 @@ describe("readCookie", () => {
 		expect(readCookie("mux_csrf", "mux_session=s")).toBeUndefined();
 		expect(readCookie("mux_csrf", "mux_csrf=")).toBeUndefined();
 	});
+});
+
+describe("hasCsrfToken", () => {
+	it("accepts an optional cookie source and returns boolean", () => {
+		const acceptsUndefined: () => boolean = hasCsrfToken;
+		const acceptsString: (cookieSource: string) => boolean = hasCsrfToken;
+		expect(typeof acceptsUndefined).toBe("function");
+		expect(typeof acceptsString).toBe("function");
+	});
+
+	it("returns false for empty or unauthorized cookie input", () => {
+		expect(hasCsrfToken()).toBe(false);
+		expect(hasCsrfToken("")).toBe(false);
+		expect(hasCsrfToken("mux_session=s; other=1")).toBe(false);
+		expect(hasCsrfToken(`${CSRF_COOKIE_NAME}=`)).toBe(false);
+	});
+
+	it("returns true when the CSRF cookie is present", () => {
+		expect(hasCsrfToken(`${CSRF_COOKIE_NAME}=abc`)).toBe(true);
+	});
+});
+
+describe("isSafeMethod", () => {
+	it("accepts string | undefined and returns boolean", () => {
+		const acceptsUndefined: (method: string | undefined) => boolean =
+			isSafeMethod;
+		const acceptsString: (method: string) => boolean = isSafeMethod;
+		expect(typeof acceptsUndefined).toBe("function");
+		expect(typeof acceptsString).toBe("function");
+	});
+
+	it("treats undefined as a safe method", () => {
+		expect(isSafeMethod(undefined)).toBe(true);
+	});
+
+	it.each(["GET", "HEAD", "OPTIONS", "get", "head", "options"])(
+		"treats %s as a safe method",
+		(method) => {
+			expect(isSafeMethod(method)).toBe(true);
+		},
+	);
+
+	it.each(["POST", "PUT", "PATCH", "DELETE", "post", "delete"])(
+		"treats %s as an unsafe method",
+		(method) => {
+			expect(isSafeMethod(method)).toBe(false);
+		},
+	);
 });
 
 describe("verifyCsrf", () => {
@@ -233,14 +282,7 @@ describe("withCsrf", () => {
 		expect(withCsrf(noToken, "mux_session=s")).toBe(noToken);
 	});
 
-	it("does not mutate the caller's init when attaching the token", () => {
-		const init: RequestInit = { method: "POST" };
-		const result = withCsrf(init, `${CSRF_COOKIE_NAME}=abc`);
-		expect(result).not.toBe(init);
-		expect(init.headers).toBeUndefined();
-		expect(init.credentials).toBeUndefined();
-	});
-});
+	it("does not mutate the calle
 
 describe("tryWithCsrf", () => {
 	it("reports ok and sets the header for an unsafe method with a token", () => {

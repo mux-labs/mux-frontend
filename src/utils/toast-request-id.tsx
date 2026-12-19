@@ -22,7 +22,7 @@ const ToastContext = createContext<ToastContextType | null>(null);
 
 let toastCounter = 0;
 
-function generateRequestId(): string {
+export function generateRequestId(): string {
   return `req_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
 }
 

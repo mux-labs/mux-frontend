@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { shouldShowFaucet } from "./faucet";
 import { getNetworkConfig } from "./network-resolver";
@@ -48,5 +49,21 @@ describe("shouldShowFaucet", () => {
 		expect(getNetworkConfig("unknown-network")).toBeNull();
 		expect(shouldShowFaucet("unknown-network", undefined)).toBe(false);
 		expect(shouldShowFaucet("devnet", undefined)).toBe(false);
+	});
+});
+
+describe("shouldShowFaucet signature", () => {
+	it("pins the two-argument signature", () => {
+		const source = readFileSync(new URL("./faucet.ts", import.meta.url), "utf8");
+		expect(source).toMatch(
+			/export function shouldShowFaucet\(\s*network: string \| null \| undefined,\s*flag: string \| undefined = process\.env\.NEXT_PUBLIC_FAUCET_ENABLED,\s*\): boolean/,
+		);
+	});
+
+	it("keeps the fail-closed guards", () => {
+		expect(shouldShowFaucet(null, "true")).toBe(false);
+		expect(shouldShowFaucet("unknown-network", "true")).toBe(false);
+		expect(shouldShowFaucet(testnet as string, "false")).toBe(false);
+		expect(shouldShowFaucet(testnet as string, undefined)).toBe(true);
 	});
 });

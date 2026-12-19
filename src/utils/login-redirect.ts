@@ -5,7 +5,7 @@ export const LOGIN_REDIRECT_ALLOWLIST = ["/dashboard"] as const;
 const CONTROL_CHARACTER_PATTERN = /[\u0000-\u001F\u007F]/;
 const OFF_ORIGIN_PARAM_PATTERN = /^(?:next|redirect|redirect_uri|redirect_url|return|return_to|returnTo|continue|url|target|dest|destination)$/i;
 
-function isOffOriginValue(value: string): boolean {
+export function isOffOriginValue(value: string): boolean {
 	const trimmed = value.trim();
 	if (trimmed === "") {
 		return false;
@@ -19,7 +19,7 @@ function isOffOriginValue(value: string): boolean {
 	return false;
 }
 
-function hasUnsafeSearch(search: string): boolean {
+export function hasUnsafeSearch(search: string): boolean {
 	if (search === "") {
 		return false;
 	}
@@ -35,7 +35,7 @@ function hasUnsafeSearch(search: string): boolean {
 	return false;
 }
 
-function hasUnsafeHash(hash: string): boolean {
+export function hasUnsafeHash(hash: string): boolean {
 	if (hash === "") {
 		return false;
 	}

@@ -65,4 +65,34 @@ describe("HuskyPreCommitGuard", () => {
 	});
 });
 	});
+
+	it("holds the signature and fail-closed behavior of runCheck", async () => {
+		const source = readFileSync(
+			path.join(process.cwd(), "scripts/husky-guard.ts"),
+			"utf8",
+		);
+
+		expect(source).toContain(
+			"private async runCheck(check: string): Promise<GuardResult>",
+		);
+
+		const guard = new HuskyPreCommitGuard({
+			checks: ["some-unknown-check"],
+			failFast: false,
+		});
+		const runCheck = (
+			guard as unknown as {
+				runCheck: (check: string) => Promise<{
+					passed: boolean;
+					errors: string[];
+				}>;
+			}
+		).runCheck.bind(guard);
+
+		const result = await runCheck("some-unknown-check");
+
+		expect(execSync).not.toHaveBeenCalled();
+		expect(result.passed).toBe(false);
+		expect(result.errors[0]).toContain("Unsupported pre-commit check");
+	});
 });

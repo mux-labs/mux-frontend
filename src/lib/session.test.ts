@@ -1,8 +1,11 @@
 import {
   clearSession,
+  createDemoSession,
+  createExpiredDemoSession,
   createSession,
   getItem,
   getStorage,
+  isSessionValid,
   loadSession,
   parseSession,
   removeItem,
@@ -20,6 +23,10 @@ describe('createSession', () => {
     sessionStorage.clear();
     localStorage.clear();
     jest.restoreAllMocks();
+  });
+
+  it('is declared with a single tokens parameter', () => {
+    expect(createSession.length).toBe(1);
   });
 
   it('builds a persisted session record from the token block', () => {
@@ -75,6 +82,42 @@ describe('createSession', () => {
         process.env.NEXT_PUBLIC_REFRESH_TOKEN = originalRefresh;
       }
     }
+  });
+});
+
+describe('createDemoSession', () => {
+  it('is declared with no parameters', () => {
+    expect(createDemoSession.length).toBe(0);
+  });
+
+  it('returns the current guard error for empty or unauthorized input', () => {
+    expect(() => createDemoSession()).toThrow();
+  });
+});
+
+describe('createExpiredDemoSession', () => {
+  it('is declared with no parameters', () => {
+    expect(createExpiredDemoSession.length).toBe(0);
+  });
+
+  it('returns the current guard error for empty or unauthorized input', () => {
+    expect(() => createExpiredDemoSession()).toThrow();
+  });
+});
+
+describe('isSessionValid', () => {
+  it('is declared with a single session parameter', () => {
+    expect(isSessionValid.length).toBe(1);
+  });
+
+  it('returns false for an empty session', () => {
+    expect(isSessionValid(undefined)).toBe(false);
+    expect(isSessionValid(null)).toBe(false);
+  });
+
+  it('returns false for an unauthorized session', () => {
+    expect(isSessionValid({})).toBe(false);
+    expect(isSessionValid({ accessToken: '' })).toBe(false);
   });
 });
 

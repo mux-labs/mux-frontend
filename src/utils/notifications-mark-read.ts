@@ -52,7 +52,7 @@ export function chunkIds(
 	return chunks;
 }
 
-function idempotencyKeyFor(ids: readonly string[]): string {
+export function idempotencyKeyFor(ids: readonly string[]): string {
 	return `mark-read:${[...ids].sort().join(",")}`;
 }
 

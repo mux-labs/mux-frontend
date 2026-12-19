@@ -1,5 +1,14 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_LOGIN_REDIRECT, getSafeLoginRedirect } from "./login-redirect";
+import {
+	DEFAULT_LOGIN_REDIRECT,
+	getSafeLoginRedirect,
+	hasUnsafeHash,
+	hasUnsafeSearch,
+	isOffOriginValue,
+} from "./login-redirect";
+
+const source = readFileSync(new URL("./login-redirect.ts", import.meta.url), "utf8");
 
 describe("getSafeLoginRedirect", () => {
 	it.each([
@@ -63,5 +72,31 @@ describe("getSafeLoginRedirect", () => {
 
 	it("accepts an allowlisted prefix with a trailing slash", () => {
 		expect(getSafeLoginRedirect("/dashboard/")).toBe("/dashboard/");
+	});
+});
+
+describe("login redirect guard signatures", () => {
+	it("pins isOffOriginValue", () => {
+		expect(source).toContain("function isOffOriginValue(value: string): boolean");
+		expect(isOffOriginValue("")).toBe(false);
+		expect(isOffOriginValue("//evil.com")).toBe(true);
+		expect(isOffOriginValue("https://evil.com")).toBe(true);
+		expect(isOffOriginValue("/dashboard")).toBe(false);
+	});
+
+	it("pins hasUnsafeSearch", () => {
+		expect(source).toContain("function hasUnsafeSearch(search: string): boolean");
+		expect(hasUnsafeSearch("")).toBe(false);
+		expect(hasUnsafeSearch("?next=//evil.com")).toBe(true);
+		expect(hasUnsafeSearch("?next=https://evil.com")).toBe(true);
+		expect(hasUnsafeSearch("?tab=activity")).toBe(false);
+	});
+
+	it("pins hasUnsafeHash", () => {
+		expect(source).toContain("function hasUnsafeHash(hash: string): boolean");
+		expect(hasUnsafeHash("")).toBe(false);
+		expect(hasUnsafeHash("#//evil.com")).toBe(true);
+		expect(hasUnsafeHash("#/\\evil.com")).toBe(true);
+		expect(hasUnsafeHash("#top")).toBe(false);
 	});
 });

@@ -4,6 +4,7 @@ import {
 	CSRF_HEADER_NAME,
 	hasCsrfToken,
 	isSafeMethod,
+	readCookie,
 	tryWithCsrf,
 	verifyCsrf,
 	withCsrf,
@@ -11,6 +12,20 @@ import {
 
 const req = (method: string, headers: Record<string, string> = {}) =>
 	new Request("http://localhost/api/api-keys", { method, headers });
+
+describe("readCookie", () => {
+	it("accepts the (name, source?) call shape and returns undefined for empty input", () => {
+		const read: (name: string, source?: string) => string | undefined =
+			readCookie;
+		expect(read("mux_csrf", "")).toBeUndefined();
+		expect(readCookie("mux_csrf")).toBeUndefined();
+	});
+
+	it("returns undefined when the cookie is absent or unauthorized", () => {
+		expect(readCookie("mux_csrf", "mux_session=s")).toBeUndefined();
+		expect(readCookie("mux_csrf", "mux_csrf=")).toBeUndefined();
+	});
+});
 
 describe("hasCsrfToken", () => {
 	it("accepts an optional cookie source and returns boolean", () => {
@@ -269,4 +284,28 @@ describe("withCsrf", () => {
 
 	it("does not mutate the calle
 
-/* … truncated 1068 chars — edit only what you need near the top … */
+describe("tryWithCsrf", () => {
+	it("reports ok and sets the header for an unsafe method with a token", () => {
+		const { init, ok } = tryWithCsrf(
+			{ method: "POST" },
+			`${CSRF_COOKIE_NAME}=abc`,
+		);
+		expect(ok).toBe(true);
+		expect(new Headers(init.headers).get(CSRF_HEADER_NAME)).toBe("abc");
+	});
+
+	it("reports failure and returns init unchanged when no token is present", () => {
+		const original: RequestInit = { method: "POST", body: "{}" };
+		const { init, ok } = tryWithCsrf(original, "mux_session=s");
+		expect(ok).toBe(false);
+		expect(init).toBe(original);
+	});
+});
+
+describe("hasCsrfToken", () => {
+	it("detects a non-empty CSRF cookie", () => {
+		expect(hasCsrfToken(`${CSRF_COOKIE_NAME}=abc`)).toBe(true);
+		expect(hasCsrfToken("mux_session=s")).toBe(false);
+		expect(hasCsrfToken(`${CSRF_COOKIE_NAME}=`)).toBe(false);
+	});
+});

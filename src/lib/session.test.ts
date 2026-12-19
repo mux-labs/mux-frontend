@@ -1,4 +1,14 @@
-import { createSession, getItem, getStorage, removeItem, setItem } from './session';
+import {
+  clearSession,
+  createSession,
+  getItem,
+  getStorage,
+  loadSession,
+  parseSession,
+  removeItem,
+  saveSession,
+  setItem,
+} from './session';
 
 describe('createSession', () => {
   const tokenBlock = {
@@ -132,5 +142,7 @@ describe('removeItem', () => {
   it('returns the current guard result for an empty or unauthorized input', () => {
     expect(removeItem('')).toBeUndefined();
     expect(removeItem('missing-key')).toBeUndefined();
+  });
+});
   });
 });

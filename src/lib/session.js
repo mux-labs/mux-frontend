@@ -178,6 +178,7 @@ function createExpiredDemoSession() {
 
 module.exports = {
 	STORAGE_KEY,
+	parseSession,
 	getStorage,
 	getItem,
 	setItem,

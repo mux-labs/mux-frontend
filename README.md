@@ -65,3 +65,9 @@ End-to-end tests live in [`tests/e2e/`](tests/e2e/).
 
 <!-- handsoff-issue-1280 -->
 - #1280: Hold assertRealBackendCredentials in playwright.real-backend.config.ts to its documented behavior
+
+<!-- handsoff-issue-1328 -->
+- #1328: Hold the signature of getConfig in scripts/husky-guard.ts
+
+<!-- handsoff-issue-1330 -->
+- #1330: Hold the signature of resolveConfiguredNetwork in src/lib/api-client.ts

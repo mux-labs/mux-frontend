@@ -179,8 +179,10 @@ function validateSessionCookie(cookieStr, options = {}) {
 module.exports = {
 	SESSION_COOKIE_NAME,
 	SESSION_COOKIE_ATTRIBUTES,
+	baseAttributes,
 	buildSessionCookie,
 	buildClearSessionCookie,
+	readAttribute,
 	parseSessionCookie,
 	validateSessionCookie,
 };

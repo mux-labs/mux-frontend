@@ -16,13 +16,22 @@ describe("contrast.ts — signature lock (#1362)", () => {
 		expect(typeof relativeLuminance("#ffffff")).toBe("number");
 	});
 
+	it("relativeLuminance accepts a single hex string parameter", () => {
+		// If the parameter is renamed, removed, or given a different type the
+		// TypeScript assignment below will fail to compile.
+		const fn: (hex: string) => number = relativeLuminance;
+		expect(typeof fn).toBe("function");
+	});
+
 	it("relativeLuminance returns 1 for white and ~0 for black", () => {
 		expect(relativeLuminance("#ffffff")).toBeCloseTo(1, 4);
 		expect(relativeLuminance("#000000")).toBeCloseTo(0, 4);
 	});
 
 	it("relativeLuminance throws for an invalid hex string", () => {
-		expect(() => relativeLuminance("not-a-color")).toThrow();
+		expect(() => relativeLuminance("not-a-color")).toThrow(
+			"Invalid hex color: not-a-color",
+		);
 	});
 
 	// contrastRatio(fg: string, bg: string): number

@@ -258,38 +258,5 @@ export class PnpmLockIntegrityVerifier {
       lines.push('## Missing Integrity Hashes');
       result.missingIntegrity.forEach((pkg) => {
         lines.push(`- ${pkg}`);
-      });
-      lines.push('');
-    }
 
-    if (result.hashMismatch.length > 0) {
-      lines.push('## Hash Mismatches');
-      result.hashMismatch.forEach((pkg) => {
-        lines.push(`- ${pkg}`);
-      });
-      lines.push('');
-    }
-
-    if (result.warnings.length > 0) {
-      lines.push('## Warnings');
-      result.warnings.forEach((warn) => {
-        lines.push(`- ${warn}`);
-      });
-      lines.push('');
-    }
-
-    if (result.failed.length > 0) {
-      lines.push('## Failed');
-      result.failed.forEach((err) => {
-        lines.push(`- ${err}`);
-      });
-    }
-
-    return lines.join('\n');
-  }
-}
-
-export function verifyPnpmLock(projectRoot) {
-  const verifier = new PnpmLockIntegrityVerifier(projectRoot);
-  return verifier.verify();
-}
+/* … truncated 753 chars — edit only what you need near the top … */

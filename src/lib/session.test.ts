@@ -1,4 +1,4 @@
-import { createSession } from './session';
+import { createSession, getItem, getStorage, removeItem, setItem } from './session';
 
 describe('createSession', () => {
   const tokenBlock = {
@@ -65,5 +65,72 @@ describe('createSession', () => {
         process.env.NEXT_PUBLIC_REFRESH_TOKEN = originalRefresh;
       }
     }
+  });
+});
+
+describe('getStorage', () => {
+  beforeEach(() => {
+    sessionStorage.clear();
+    localStorage.clear();
+    jest.restoreAllMocks();
+  });
+
+  it('is declared with a zero-argument signature', () => {
+    expect(getStorage.length).toBe(0);
+  });
+
+  it('returns the session storage for an empty or unauthorized input', () => {
+    expect(getStorage()).toBe(sessionStorage);
+  });
+});
+
+describe('getItem', () => {
+  beforeEach(() => {
+    sessionStorage.clear();
+    localStorage.clear();
+    jest.restoreAllMocks();
+  });
+
+  it('is declared with a single-argument signature', () => {
+    expect(getItem.length).toBe(1);
+  });
+
+  it('returns null for an empty or unauthorized input', () => {
+    expect(getItem('')).toBeNull();
+    expect(getItem('missing-key')).toBeNull();
+  });
+});
+
+describe('setItem', () => {
+  beforeEach(() => {
+    sessionStorage.clear();
+    localStorage.clear();
+    jest.restoreAllMocks();
+  });
+
+  it('is declared with a two-argument signature', () => {
+    expect(setItem.length).toBe(2);
+  });
+
+  it('returns the current guard result for an empty or unauthorized input', () => {
+    expect(setItem('', 'value')).toBeUndefined();
+    expect(setItem('missing-key', 'value')).toBeUndefined();
+  });
+});
+
+describe('removeItem', () => {
+  beforeEach(() => {
+    sessionStorage.clear();
+    localStorage.clear();
+    jest.restoreAllMocks();
+  });
+
+  it('is declared with a single-argument signature', () => {
+    expect(removeItem.length).toBe(1);
+  });
+
+  it('returns the current guard result for an empty or unauthorized input', () => {
+    expect(removeItem('')).toBeUndefined();
+    expect(removeItem('missing-key')).toBeUndefined();
   });
 });

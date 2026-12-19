@@ -1,7 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 import { canApplyOptimistic, runMutation } from "./optimistic";
+import type { MutationDescriptor } from "./optimistic";
 
 describe("canApplyOptimistic", () => {
+	it("holds the signature and returns a boolean", () => {
+		const canApply: (mutation: MutationDescriptor) => boolean =
+			canApplyOptimistic;
+		expect(typeof canApply).toBe("function");
+		expect(canApply.length).toBe(1);
+	});
+
 	it("allows idempotent, non-money-path mutations", () => {
 		expect(canApplyOptimistic({ idempotencyKey: "key-1" })).toBe(true);
 	});
